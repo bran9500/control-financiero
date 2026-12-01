@@ -155,3 +155,9 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 
 ### 3.50
 - Restaurar: botón **📂 Elegir el archivo del respaldo** (acepta .json o .txt), además de pegar el texto.
+
+### 3.51 — Nosotros como pantalla principal
+- Cuando la parte en pareja está configurada, la app **abre en Nosotros** y la primera pestaña de abajo es Nosotros (se puede apagar al final de Nosotros). Tu semana completa queda en tu pestaña.
+- Nueva pestaña con **tu nombre** en Nosotros, igual de simple que la de ella: tus deudas (con cuándo se paga cada una), tus gastos con su frecuencia, tu pago y tu presupuesto. Al tocar algo se abre para editarlo; "atrás" vuelve a Nosotros.
+- **Presupuesto semanal para gastar** de cada uno: es lo único aparte; todo lo demás sale de la cuenta de los dos. Entra en Semanas y en la meta semanal.
+- **Movimientos de los dos** del mes en Nosotros, con de quién es cada uno.

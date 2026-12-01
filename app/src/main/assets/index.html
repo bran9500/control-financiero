@@ -641,6 +641,7 @@ function loadData(){
   const shotDups = (typeof cleanShotDuplicates === 'function' && loadState === 'ok') ? cleanShotDuplicates() : 0;
   const twins = mergeExactTwins();
   applyPrefs();
+  if(typeof mainTab === 'function' && activeTab === 'home' && prefs && prefs.onboarded) activeTab = mainTab();
   render();
   if(loadState === 'ok') scheduleNativeReminders();
   if(twins) setTimeout(() => showToast(`Encontré ${twins} gasto${twins===1?'':'s'} fijo${twins===1?'':'s'} guardado${twins===1?'':'s'} dos veces (mismo nombre, monto y día) y los uní. Ya no se cuentan doble.`), 900);
@@ -1299,7 +1300,9 @@ function appBack(){
   if(sheet){ closeSheet(); return true; }
   if(importPreview){ cancelImport(); return true; }
   if(editingItem || Object.keys(formOpen).some(k=>formOpen[k])){ editingItem = null; formOpen = {}; render(); return true; }
-  if(activeTab !== 'home'){ setTab('home'); return true; }
+  if(typeof coupleBackTo !== 'undefined' && coupleBackTo && activeTab === 'debts'){ coupleBackTo = false; setTab('couple'); return true; }
+  const main = typeof mainTab === 'function' ? mainTab() : 'home';
+  if(activeTab !== main){ setTab(main); return true; }
   return false;
 }
 
@@ -3214,6 +3217,7 @@ let debtFormFreq = 'month', debtFormFor = null;
 let showOlder = {}; // { lista: bool } — meses anteriores escondidos por defecto
 
 const ICONS = {
+  couple:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M14.5 14.3c.6-.2 1.3-.3 2-.3 2.3 0 4 1.5 4.5 4.5"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   camera:'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
@@ -3275,9 +3279,11 @@ function renderTopbar(){
 }
 
 function renderTabbar(){
-  const tabs = [['home','Inicio'],['mov','Movimientos'],['debts','Deudas'],['import','Subir extracto'],['more','Más']];
+  const tabs = (typeof coupleIsMain === 'function' && coupleIsMain())
+    ? [['couple','Nosotros'],['mov','Movimientos'],['debts','Deudas'],['import','Subir extracto'],['more','Más']]
+    : [['home','Inicio'],['mov','Movimientos'],['debts','Deudas'],['import','Subir extracto'],['more','Más']];
   return `<nav class="tabbar">${tabs.map(([k,l]) => `
-    <button class="${activeTab===k?'active':''}" data-tour="tab-${k}" onclick="setTab('${k}')"><span class="pill">${ICONS[k]}</span>${l}</button>`).join('')}
+    <button class="${activeTab===k || (k==='couple' && activeTab==='home')?'active':''}" data-tour="tab-${k}" onclick="setTab('${k}')"><span class="pill">${ICONS[k] || ICONS.couple}</span>${l}</button>`).join('')}
   </nav>`;
 }
 
@@ -4538,7 +4544,7 @@ function coupleEmpty(){
   return { partnerName:'', debts:[], incomes:[], txs:[], imports:[], shared:[], rules:{},
            plan:{ extra:0, method:'avalanche' }, excludeMine:{},
            pay:{ me:{ amount:0, freq:'week', weekday:5, anchor:'' }, her:{ amount:0, freq:'biweek', weekday:6, anchor:'' } },
-           cash:{ amount:null, date:'' }, herExpenses:[], weeks:8, daily:0 };
+           cash:{ amount:null, date:'' }, herExpenses:[], weeks:8, daily:0, budget:{ me:0, her:0 } };
 }
 function coupleData(){
   let raw = null;
@@ -4553,6 +4559,7 @@ function coupleData(){
   d.pay = { me: Object.assign({ amount:0, freq:'week', weekday:5, anchor:'' }, pp.me || {}),
             her: Object.assign({ amount:0, freq:'biweek', weekday:6, anchor:'' }, pp.her || {}) };
   d.cash = Object.assign({ amount:null, date:'' }, p.cash || {});
+  d.budget = Object.assign({ me:0, her:0 }, p.budget || {});
   coupleCache = d; coupleRaw = raw;
   return d;
 }
@@ -4677,9 +4684,10 @@ function coupleNumbers(){
 
 // ---------------------------------------------------------------- PANTALLA
 function renderCoupleTab(){
-  const segs = [['resumen','Nosotros'],['semanas','Semanas'],['plan','Deudas'],['ella', partnerName()],['compartidos','Casa']];
+  const segs = [['resumen','Nosotros'],['semanas','Semanas'],['yo', myName()],['ella', partnerName()],['plan','Deudas'],['compartidos','Casa']];
   let html = `<div class="seg">${segs.map(([k,l]) => `<button class="${coupleSeg===k?'active':''}" onclick="setCoupleSeg('${k}')">${escapeAttr(l)}</button>`).join('')}</div>`;
   if(coupleSeg === 'semanas') html += renderCoupleWeeks();
+  else if(coupleSeg === 'yo') html += renderCoupleMe();
   else if(coupleSeg === 'plan') html += renderCouplePlan();
   else if(coupleSeg === 'ella') html += renderCoupleHer();
   else if(coupleSeg === 'compartidos') html += renderCoupleShared();
@@ -4723,15 +4731,16 @@ function renderCoupleSummary(){
     <div class="stat-list">
       ${row('Entra (' + escapeAttr(myName()) + ')', fmtMoney(n.myIncome), 'var(--good)', n.myPaySet ? 'Según lo que anotaste en Semanas' : 'Promedio de lo que te entró los últimos 3 meses')}
       ${row('Entra (' + escapeAttr(partnerName()) + ')', fmtMoney(n.herIncome), 'var(--good)', n.herPaySet ? 'Según lo que anotaron en Semanas' : n.hasHer ? 'Promedio de sus extractos' : 'Anota cuánto le pagan en Semanas')}
-      ${row('Vence de los dos', '−' + fmtMoney(n.dueMonth), '', `Gastos fijos, gastos de ${escapeAttr(partnerName())}, cuotas y pagos programados (promedio de las próximas ${Math.max(5, cd.weeks || 8)} semanas)${(+cd.daily||0) > 0 ? ' y el día a día' : ''}`)}
-      ${(+cd.daily || 0) > 0 ? '' : `<div class="item-row"><div class="item-main"><div class="item-name">Día a día</div><div class="item-meta">Sin anotar: comida afuera, transporte, antojos… Tu promedio del banco es ${fmtMoney(n.myVar * 12 / 52)} por semana.</div></div>
-        <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="setCoupleDaily(${Math.round(n.myVar * 12 / 52)})">Usarlo</button></div></div>`}
+      ${row('Vence de los dos', '−' + fmtMoney(n.dueMonth), '', `Gastos fijos, gastos de ${escapeAttr(partnerName())}, cuotas y pagos programados (promedio de las próximas ${Math.max(5, cd.weeks || 8)} semanas)${(+cd.budget.me||0) + (+cd.budget.her||0) > 0 ? ' y lo que cada uno tiene para gastar' : ''}`)}
+      ${(+cd.budget.me || 0) + (+cd.budget.her || 0) > 0 ? '' : `<div class="item-row"><div class="item-main"><div class="item-name">Presupuesto para gastar</div><div class="item-meta">Sin anotar: lo que cada uno tiene por semana para sus cosas. Tu promedio de gastos hormiga y otros es ${fmtMoney(n.myVar * 12 / 52)} por semana.</div></div>
+        <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Anotar</button></div></div>`}
       ${row(n.free >= 0 ? 'Les sobra al mes' : 'Les falta al mes', fmtMoney(Math.abs(n.free)), n.free >= 0 ? 'var(--good)' : 'var(--warn)', n.free > 0 ? 'Eso es lo que podrían poner de más a las deudas.' : '', true)}
     </div>
     ${n.free > 1 && Math.abs((cd.plan.extra || 0) - Math.floor(n.free)) > 1 ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setPlanExtra(${Math.floor(n.free)});setCoupleSeg('plan')">Usar ${fmtMoney(Math.floor(n.free))} extra en el plan</button>` : ''}
     <p class="item-meta" style="margin-top:10px;">Sale de lo mismo que la pestaña Semanas, así que los números cuadran. Tus datos se quedan en tu app y los de ${escapeAttr(partnerName())} en su pestaña; nada se mezcla.</p>
   </div>`;
 
+  if(cd.partnerName) html += renderCoupleMovesCard();
   if((cd.shared || []).length){
     const mine = cd.shared.reduce((s,x) => s + (+x.amount||0) * (+x.myPct||0) / 100, 0);
     html += `<div class="card"><div class="card-head"><p class="card-title">Gastos compartidos</p><button class="card-link" onclick="setCoupleSeg('compartidos')">Ver ›</button></div>
@@ -4739,6 +4748,8 @@ function renderCoupleSummary(){
       <div class="mini-row"><span>Pones tú</span><b>${fmtMoney(mine)}</b></div>
       <div class="mini-row"><span>Pone ${escapeAttr(partnerName())}</span><b>${fmtMoney(n.sharedTotal - mine)}</b></div></div>`;
   }
+  if(cd.partnerName) html += `<div class="card"><div class="mini-row" style="border:none;"><span>Abrir la app en Nosotros</span>
+    <b><button class="chip ${coupleIsMain()?'active':''}" onclick="setCoupleHome(true)">Sí</button> <button class="chip ${coupleIsMain()?'':'active'}" onclick="setCoupleHome(false)">No</button></b></div></div>`;
   return html;
 }
 function saveCoupleName(){
@@ -4954,7 +4965,7 @@ function saveCoupleRename(){
 function renderCoupleHer(){
   const cd = coupleData();
   const pn = escapeAttr(partnerName());
-  let html = '';
+  let html = renderCoupleHerPay();
   // Deudas de ella
   const ed = coupleDebtEdit && coupleDebtEdit !== 'new' ? cd.debts.find(d => d.id === coupleDebtEdit) : null;
   const herTotal = cd.debts.reduce((s,d) => s + Math.max(0, +d.balance || 0), 0);
@@ -5253,9 +5264,12 @@ function coupleWeekEvents(ws, we){
     itemDates({ freq:'month', day:x.day || 1 }, ws, we).forEach(d => add(outs, d, x.name, Math.min(+x.min, +x.balance), x.owner === 'ambos' ? 'ambos' : 'ella', 'debt')));
   (cd.shared || []).filter(x => x.inMine === false).forEach(x =>
     itemDates({ freq:'month', day:x.day || 1 }, ws, we).forEach(d => add(outs, d, x.name, +x.amount || 0, 'ambos', 'expense')));
-  if((+cd.daily || 0) > 0){
-    const dd = ws > after ? ws : addDays(after, 1);
-    if(dd <= we) add(outs, dd, 'Día a día (comida afuera, transporte, antojos…)', +cd.daily, 'ambos', 'daily');
+  // Presupuesto semanal de cada uno para gastar (lo único que no sale de la cuenta de los dos).
+  const dd = ws > after ? ws : addDays(after, 1);
+  if(dd <= we){
+    if((+cd.budget.me || 0) > 0) add(outs, dd, 'Para gastar · ' + myName(), +cd.budget.me, 'yo', 'budget');
+    if((+cd.budget.her || 0) > 0) add(outs, dd, 'Para gastar · ' + partnerName(), +cd.budget.her, 'ella', 'budget');
+    if((+cd.daily || 0) > 0) add(outs, dd, 'Día a día de los dos', +cd.daily, 'ambos', 'daily');
   }
   ins.sort((a,b) => a.date - b.date); outs.sort((a,b) => a.date - b.date);
   return { ins, outs };
@@ -5321,7 +5335,7 @@ function saveCouplePay(){
   const g = id => (document.getElementById(id) || {}).value || '';
   const cash = g('cpc-cash');
   if(cash !== ''){ cd.cash = { amount: parseMoney(cash), date: todayISO() }; }
-  cd.daily = Math.max(0, parseMoney(g('cpc-daily')) || 0);
+  cd.budget = { me: Math.max(0, parseMoney(g('cpb-me')) || 0), her: Math.max(0, parseMoney(g('cpb-her')) || 0) };
   cd.pay.me = Object.assign({}, cd.pay.me, { amount: parseMoney(g('cpp-me-amt')) }, cpReadFreq('cpp-me'));
   cd.pay.her = Object.assign({}, cd.pay.her, { amount: parseMoney(g('cpp-her-amt')) }, cpReadFreq('cpp-her'));
   couplePayEdit = false; coupleSave(); render();
@@ -5365,14 +5379,16 @@ function renderCoupleWeeks(){
       <p class="sub-head" style="margin:10px 0 6px 0;">Pago de ${pn}</p>
       <div class="field"><label>Monto de cada pago</label><input type="text" inputmode="decimal" id="cpp-her-amt" value="${her.amount || ''}" placeholder="0.00"></div>
       ${cpFreqFields('cpp-her', her)}
-      <p class="sub-head" style="margin:10px 0 6px 0;">Día a día de los dos</p>
-      <div class="field"><label>Cuánto se va por semana en comida afuera, transporte, antojos…</label><input type="text" inputmode="decimal" id="cpc-daily" value="${cd.daily || ''}" placeholder="0.00"></div>
+      <p class="sub-head" style="margin:10px 0 6px 0;">Presupuesto semanal para gastar</p>
+      <p class="item-meta" style="margin:0 0 6px 0;">Lo que cada uno tiene para sus cosas cada semana (comida afuera, antojos, salidas…). Todo lo demás sale de la cuenta de los dos.</p>
+      <div class="field-row"><div class="field"><label>${mn}</label><input type="text" inputmode="decimal" id="cpb-me" value="${cd.budget.me || ''}" placeholder="0.00"></div>
+        <div class="field"><label>${pn}</label><input type="text" inputmode="decimal" id="cpb-her" value="${cd.budget.her || ''}" placeholder="0.00"></div></div>
       <p class="item-meta">Si un pago varía (horas extra, propinas, tatuajes), pon el que llega normalmente. Lo de más es ganancia.</p>
       <button class="btn btn-solid btn-block" onclick="saveCouplePay()">Guardar y recalcular</button>
     </div>` : `
       <div class="mini-row"><span>${mn}</span><b>${me.amount ? fmtMoney(me.amount) + ' · ' + itemWhen(me) : 'Sin anotar'}</b></div>
       <div class="mini-row"><span>${pn}</span><b>${her.amount ? fmtMoney(her.amount) + ' · ' + itemWhen(her) : 'Sin anotar'}</b></div>
-      <div class="mini-row"><span>Día a día</span><b>${(+cd.daily||0) > 0 ? fmtMoney(cd.daily) + ' por semana' : 'Sin anotar'}</b></div>`}
+      <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.me||0) + (+cd.budget.her||0) > 0 ? `${mn} ${fmtMoney(cd.budget.me)} · ${pn} ${fmtMoney(cd.budget.her)}` : 'Sin anotar'}</b></div>`}
   </div>`;
 
   // 3) Semana a semana
@@ -5441,6 +5457,7 @@ function renderCoupleBasics(){
     ['Extra', 'Lo que les sobra después de todo. Va a la deuda que toca según el plan.'],
     ['Avalancha', 'Primero se paga la deuda con más interés. Es la que ahorra más plata.'],
     ['Bola de nieve', 'Primero la deuda más pequeña. Se ven deudas terminadas más rápido.'],
+    ['Para gastar', 'El presupuesto semanal de cada uno para sus cosas. Es lo único que no sale de la cuenta de los dos.'],
     ['Flexible', 'Un pago que se puede mover o bajar una semana apretada (ej. un préstamo familiar sin interés).'],
     ['Interés', 'Lo que cobra una deuda por año. 28% significa que por cada $100 que deben pagan unos $28 al año.']
   ];
@@ -5449,6 +5466,95 @@ function renderCoupleBasics(){
     ${coupleBasicsOpen ? items.map(([t,d],i) => `<div class="item-row ${i===0?'list-first':''}"><div class="item-main"><div class="item-name">${t}</div><div class="item-meta">${d}</div></div></div>`).join('') : ''}
   </div>`;
 }
+
+// =====================================================================
+//  TU PESTAÑA (igual de simple que la de ella). Tus datos siguen en tu app:
+//  aquí se ven resumidos y al tocarlos se abren para editarlos.
+// =====================================================================
+function myDebtWhen(d){
+  if(d.payFreq === 'week' && (+d.weeklyPayment || 0) > 0) return `${fmtMoney(d.weeklyPayment)} cada ${WEEKDAYS[d.weekday ?? 5]}${d.flexible ? ' · flexible' : ''}`;
+  const t = todayISO();
+  const up = (d.schedule || []).filter(x => x.date >= t).sort((a,b) => a.date.localeCompare(b.date));
+  if(up.length && !(+d.monthlyPayment > 0)) return `${fmtMoney(up[0].amount)} el ${fmtShortDate(up[0].date)}${up.length > 1 ? ` (+${up.length - 1} pago${up.length === 2 ? '' : 's'} más)` : ''}`;
+  if((+d.monthlyPayment || 0) > 0) return `${fmtMoney(d.monthlyPayment)} el día ${d.dueDate ? isoToDate(d.dueDate).getDate() : '?'}`;
+  return 'Sin pago fijo';
+}
+function coupleEditMine(kind, id){ coupleBackTo = true; goToItem(kind, id); }
+function coupleAddMine(seg){ coupleBackTo = true; debtSeg = seg; activeTab = 'debts'; editingItem = null; confirmingDeleteId = null; formOpen = { [seg]: true }; render(); window.scrollTo(0,0); }
+let coupleBackTo = false;   // al volver con "atrás" desde Deudas, regresa a Nosotros
+function renderCoupleMe(){
+  const cd = coupleData();
+  const mn = escapeAttr(myName());
+  const debts = (data.debts || []).filter(d => (+d.balance || 0) > 0.004);
+  const dTotal = debts.reduce((s,d) => s + (+d.balance || 0), 0);
+  const ex = data.expenses || [];
+  const exMonth = ex.reduce((s,e) => s + expenseMonthly(e), 0);
+  let html = `<div class="card">
+    <div class="card-head"><div><p class="card-title">Deudas de ${mn}</p><p class="card-sub">${fmtMoney(dTotal)} en total</p></div></div>
+    ${debts.length ? debts.map((d,i) => `<div class="item-row ${i===0?'list-first':''}">
+      <div class="item-main clickable" onclick="coupleEditMine('debt','${d.id}')"><div class="item-name">${escapeAttr(d.name)}</div>
+        <div class="item-meta">Debe ${fmtMoney(+d.balance)} · ${d.rate ? d.rate + '% interés' : '0% interés'} · ${myDebtWhen(d)}</div></div>
+      <span class="chevron">›</span></div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin deudas.</div>'}
+    <button class="add-toggle-btn" onclick="coupleAddMine('debts')">+ Añadir deuda de ${mn}</button>
+  </div>`;
+  html += `<div class="card">
+    <div class="card-head"><div><p class="card-title">Gastos de ${mn}</p><p class="card-sub">${fmtMoney(exMonth)} al mes · ${fmtMoney(exMonth * 12 / 52)} por semana</p></div></div>
+    ${ex.length ? ex.map((e,i) => `<div class="item-row ${i===0?'list-first':''}">
+      <div class="item-main clickable" onclick="coupleEditMine('expense','${e.id}')"><div class="item-name">${escapeAttr(e.name)}</div><div class="item-meta">${expenseWhen(e)}</div></div>
+      <div class="item-amounts"><span class="item-amount">${fmtMoney(+e.amount||0)}</span><div class="item-weekly">${expenseFreq(e)==='week' ? fmtMoney(expenseMonthly(e))+'/mes' : fmtMoney((e.amount||0)*12/52)+'/sem'}</div></div>
+    </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin gastos fijos.</div>'}
+    <button class="add-toggle-btn" onclick="coupleAddMine('expenses')">+ Añadir gasto de ${mn}</button>
+  </div>`;
+  const p = cd.pay.me;
+  html += `<div class="card">
+    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${mn}</p></div><button class="card-link" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Cambiar</button></div>
+    <div class="mini-row"><span>Le pagan</span><b>${p.amount ? fmtMoney(p.amount) + ' · ' + itemWhen(p) : 'Sin anotar'}</b></div>
+    <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.me||0) > 0 ? fmtMoney(cd.budget.me) : 'Sin anotar'}</b></div>
+  </div>`;
+  html += `<button class="pick" style="margin-bottom:12px;" onclick="setTab('home')"><span><b>Tu semana completa</b><br><span class="item-meta" style="margin:0;">Pagos de la semana, revisar movimientos, ya lo pagué…</span></span><span class="chevron">›</span></button>`;
+  return html;
+}
+// Lo mismo para ella: su pago y presupuesto, arriba de su pestaña.
+function renderCoupleHerPay(){
+  const cd = coupleData(), pn = escapeAttr(partnerName()), p = cd.pay.her;
+  return `<div class="card">
+    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${pn}</p></div><button class="card-link" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Cambiar</button></div>
+    <div class="mini-row"><span>Le pagan</span><b>${p.amount ? fmtMoney(p.amount) + ' · ' + itemWhen(p) : 'Sin anotar'}</b></div>
+    <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.her||0) > 0 ? fmtMoney(cd.budget.her) : 'Sin anotar'}</b></div>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- MOVIMIENTOS DE LOS DOS (este mes)
+let coupleMovAll = false;
+function renderCoupleMovesCard(){
+  const cd = coupleData();
+  const mk = currentMonthKey();
+  const SKIP = { ignore:1, own:1 };
+  const mine = bankList().filter(t => t.date && t.date.slice(0,7) === mk && !SKIP[t.category])
+    .map(t => ({ date:t.date, name: displayName(t), amount:t.amount, dir:t.dir, owner:'yo' }));
+  const hers = (cd.txs || []).filter(t => t.date && t.date.slice(0,7) === mk && t.category !== 'ignore')
+    .map(t => ({ date:t.date, name: niceName(merchantKey(t.desc)) || t.desc, amount:t.amount, dir:t.dir, owner:'ella' }));
+  const all = mine.concat(hers).sort((a,b) => b.date.localeCompare(a.date));
+  const tin = all.filter(x => x.dir === 'in').reduce((s,x) => s + x.amount, 0);
+  const tout = all.filter(x => x.dir !== 'in').reduce((s,x) => s + x.amount, 0);
+  const show = coupleMovAll ? all.slice(0, 80) : all.slice(0, 8);
+  return `<div class="card">
+    <div class="card-head"><div><p class="card-title">Movimientos de los dos</p><p class="card-sub">Este mes · entró ${fmtMoney(tin)} · salió ${fmtMoney(tout)}</p></div></div>
+    ${show.length ? show.map((x,i) => `<div class="item-row ${i===0?'list-first':''}"><div class="item-main"><div class="item-name"><i class="own-dot" style="background:${ownerColor(x.owner)};"></i>${escapeAttr(x.name)}</div><div class="item-meta">${fmtShortDate(x.date)} · ${escapeAttr(ownerLabel(x.owner))}</div></div>
+      <div class="item-amounts"><span class="item-amount ${x.dir==='in'?'in':''}">${x.dir==='in'?'+':'−'}${fmtMoney(x.amount)}</span></div></div>`).join('')
+      : `<div class="empty-note" style="padding-top:0;">Todavía no hay movimientos este mes.</div>`}
+    ${all.length > 8 ? `<button class="card-link" style="padding:8px 0 0 0;" onclick="coupleMovAll=!coupleMovAll;render()">${coupleMovAll ? 'Ver menos' : `Ver los ${all.length}`}</button>` : ''}
+    <div class="btn-row" style="margin-top:10px;"><button class="btn" style="flex:1;" onclick="setTab('import')">Subir extracto o captura</button><button class="btn" style="flex:1;" onclick="setCoupleSeg('ella')">Extractos de ${escapeAttr(partnerName())}</button></div>
+    <p class="item-meta" style="margin-top:8px;">Cuando tengan la cuenta conjunta, sus movimientos se suben igual y salen aquí.</p>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- NOSOTROS COMO PANTALLA PRINCIPAL
+function coupleIsMain(){
+  try{ return !!coupleData().partnerName && !(typeof prefs !== 'undefined' && prefs && prefs.coupleHome === false); }catch(e){ return false; }
+}
+function mainTab(){ return coupleIsMain() ? 'couple' : 'home'; }
+function setCoupleHome(on){ prefs.coupleHome = !!on; savePrefs(); render(); showToast(on ? 'La app abre en Nosotros.' : 'La app abre en tu semana.'); }
 
 // ================================================================ CAPTURAS DEL BANCO
 // Subir un screenshot de los movimientos recientes (app de TD Bank, Zelle, etc.):

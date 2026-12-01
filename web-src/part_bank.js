@@ -34,7 +34,9 @@ function appBack(){
   if(sheet){ closeSheet(); return true; }
   if(importPreview){ cancelImport(); return true; }
   if(editingItem || Object.keys(formOpen).some(k=>formOpen[k])){ editingItem = null; formOpen = {}; render(); return true; }
-  if(activeTab !== 'home'){ setTab('home'); return true; }
+  if(typeof coupleBackTo !== 'undefined' && coupleBackTo && activeTab === 'debts'){ coupleBackTo = false; setTab('couple'); return true; }
+  const main = typeof mainTab === 'function' ? mainTab() : 'home';
+  if(activeTab !== main){ setTab(main); return true; }
   return false;
 }
 

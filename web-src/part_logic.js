@@ -205,6 +205,7 @@ function loadData(){
   const shotDups = (typeof cleanShotDuplicates === 'function' && loadState === 'ok') ? cleanShotDuplicates() : 0;
   const twins = mergeExactTwins();
   applyPrefs();
+  if(typeof mainTab === 'function' && activeTab === 'home' && prefs && prefs.onboarded) activeTab = mainTab();
   render();
   if(loadState === 'ok') scheduleNativeReminders();
   if(twins) setTimeout(() => showToast(`Encontré ${twins} gasto${twins===1?'':'s'} fijo${twins===1?'':'s'} guardado${twins===1?'':'s'} dos veces (mismo nombre, monto y día) y los uní. Ya no se cuentan doble.`), 900);
