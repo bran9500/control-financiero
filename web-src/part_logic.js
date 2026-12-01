@@ -301,6 +301,19 @@ function restoreFromTextarea(){
   render();
 }
 
+function restoreFromFile(input){
+  const f = input.files && input.files[0]; input.value = '';
+  if(!f) return;
+  readFileText(f).then(txt => {
+    let parsed = null;
+    try{ parsed = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)); }catch(e){}
+    if(!parsed || typeof parsed !== 'object' || !(parsed.debts || parsed.bank || parsed.incomes || parsed.ledger)){
+      restoreError = 'Ese archivo no parece un respaldo de Control Financiero.'; render(); return;
+    }
+    pendingRestoreData = parsed; restoreError = null; showRestoreBox = false; render();
+  }).catch(() => { restoreError = 'No pude abrir el archivo.'; render(); });
+}
+
 function confirmRestore(){
   restoreAnyBackup(pendingRestoreData);
   pendingRestoreData = null;
@@ -786,16 +799,19 @@ function renderRestoreDialogs(){
   let html = '';
   if(showRestoreBox){
     html += `<div class="load-fail">
-      <p class="load-fail-title">Pega aquí el contenido de tu respaldo</p>
-      <p class="load-fail-body">Abre el archivo .json que descargaste (en tu app de Archivos/Descargas), selecciona todo el texto, cópialo, y pégalo en el cuadro de abajo.</p>
+      <p class="load-fail-title">Restaurar un respaldo</p>
+      <label class="btn btn-primary" for="restore-file" style="display:block;text-align:center;margin-top:4px;">📂 Elegir el archivo del respaldo</label>
+      <input type="file" id="restore-file" accept="*/*" style="display:none" onchange="restoreFromFile(this)">
+      <p class="load-fail-body" style="margin-top:10px;">Sirve el .json o el .txt que guardaste o te mandaron. Si no te deja elegirlo, ábrelo, copia todo el texto y pégalo aquí:</p>
       <textarea id="restore-textarea" placeholder='{"debts": [...], ...}'></textarea>
       <button class="btn btn-primary" style="margin-top:8px;" onclick="restoreFromTextarea()">Restaurar desde este texto</button>
       <button class="btn" style="margin-top:8px;" onclick="toggleRestoreBox()">Cancelar</button>
     </div>`;
   }
   if(pendingRestoreData){
+    const rsrc = pendingRestoreData.ledger || pendingRestoreData;
     const counts = ['debts','expenses','incomes','hormiga','loans'].map(k=>{
-      const n = (pendingRestoreData[k]||[]).length;
+      const n = (rsrc[k]||[]).length;
       const labels = {debts:'deudas', expenses:'gastos fijos', incomes:'ingresos', hormiga:'gastos hormiga', loans:'préstamos'};
       return `${n} ${labels[k]}`;
     }).join(', ');

@@ -152,3 +152,6 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - **Conceptos básicos**: qué significa cada cosa (entra, sale, queda, mínimo, extra, avalancha, bola de nieve, flexible, interés).
 - Arreglo: los movimientos pendientes subidos en capturas de días distintos ya no se cuentan dos veces (mismo código de Zelle/Remitly/Amazon, o mismo monto y comercio a 7 días); los que ya estaban repetidos se quitan solos y se corrigen los saldos de las deudas.
 - Las deudas con pagos programados (ej. una orden) usan el próximo pago como mínimo en el plan.
+
+### 3.50
+- Restaurar: botón **📂 Elegir el archivo del respaldo** (acepta .json o .txt), además de pegar el texto.
