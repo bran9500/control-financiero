@@ -46,8 +46,8 @@ function coupleSave(){
 }
 function partnerName(){ const n = (coupleData().partnerName || '').trim(); return n || 'Ella'; }
 function myName(){ return (typeof firstName === 'function' && firstName()) || 'Yo'; }
-function openCouple(seg){ if(seg) coupleSeg = seg; setTab('couple'); }
-function setCoupleSeg(s){ coupleSeg = s; coupleDebtEdit = null; coupleSharedEdit = null; coupleExpEdit = null; render(); window.scrollTo(0,0); }
+function openCouple(seg){ if(coupleIsMain()){ cGo(seg || 'resumen'); return; } if(seg) coupleSeg = seg; setTab('couple'); }
+function setCoupleSeg(s){ if(coupleIsMain()){ cGo(s); return; } coupleSeg = s; coupleDebtEdit = null; coupleSharedEdit = null; coupleExpEdit = null; render(); window.scrollTo(0,0); }
 
 // ---------------------------------------------------------------- DEUDAS DE LOS DOS
 // Todas las deudas del plan en un mismo formato, con su dueño. Las tuyas se leen tal cual de Deudas.
@@ -206,7 +206,7 @@ function renderCoupleSummary(){
       ${row('Entra (' + escapeAttr(partnerName()) + ')', fmtMoney(n.herIncome), 'var(--good)', n.herPaySet ? 'Según lo que anotaron en Semanas' : n.hasHer ? 'Promedio de sus extractos' : 'Anota cuánto le pagan en Semanas')}
       ${row('Vence de los dos', '−' + fmtMoney(n.dueMonth), '', `Gastos fijos, gastos de ${escapeAttr(partnerName())}, cuotas y pagos programados (promedio de las próximas ${Math.max(5, cd.weeks || 8)} semanas)${(+cd.budget.me||0) + (+cd.budget.her||0) > 0 ? ' y lo que cada uno tiene para gastar' : ''}`)}
       ${(+cd.budget.me || 0) + (+cd.budget.her || 0) > 0 ? '' : `<div class="item-row"><div class="item-main"><div class="item-name">Presupuesto para gastar</div><div class="item-meta">Sin anotar: lo que cada uno tiene por semana para sus cosas. Tu promedio de gastos hormiga y otros es ${fmtMoney(n.myVar * 12 / 52)} por semana.</div></div>
-        <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Anotar</button></div></div>`}
+        <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="goCouplePay()">Anotar</button></div></div>`}
       ${row(n.free >= 0 ? 'Les sobra al mes' : 'Les falta al mes', fmtMoney(Math.abs(n.free)), n.free >= 0 ? 'var(--good)' : 'var(--warn)', n.free > 0 ? 'Eso es lo que podrían poner de más a las deudas.' : '', true)}
     </div>
     ${n.free > 1 && Math.abs((cd.plan.extra || 0) - Math.floor(n.free)) > 1 ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setPlanExtra(${Math.floor(n.free)});setCoupleSeg('plan')">Usar ${fmtMoney(Math.floor(n.free))} extra en el plan</button>` : ''}
@@ -962,7 +962,13 @@ function renderCoupleMe(){
   const dTotal = debts.reduce((s,d) => s + (+d.balance || 0), 0);
   const ex = data.expenses || [];
   const exMonth = ex.reduce((s,e) => s + expenseMonthly(e), 0);
+  const p = cd.pay.me;
   let html = `<div class="card">
+    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${mn}</p></div><button class="card-link" onclick="goCouplePay()">Cambiar</button></div>
+    <div class="mini-row"><span>Le pagan</span><b>${p.amount ? fmtMoney(p.amount) + ' · ' + itemWhen(p) : 'Sin anotar'}</b></div>
+    <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.me||0) > 0 ? fmtMoney(cd.budget.me) : 'Sin anotar'}</b></div>
+  </div>`;
+  html += `<div class="card">
     <div class="card-head"><div><p class="card-title">Deudas de ${mn}</p><p class="card-sub">${fmtMoney(dTotal)} en total</p></div></div>
     ${debts.length ? debts.map((d,i) => `<div class="item-row ${i===0?'list-first':''}">
       <div class="item-main clickable" onclick="coupleEditMine('debt','${d.id}')"><div class="item-name">${escapeAttr(d.name)}</div>
@@ -978,12 +984,6 @@ function renderCoupleMe(){
     </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin gastos fijos.</div>'}
     <button class="add-toggle-btn" onclick="coupleAddMine('expenses')">+ Añadir gasto de ${mn}</button>
   </div>`;
-  const p = cd.pay.me;
-  html += `<div class="card">
-    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${mn}</p></div><button class="card-link" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Cambiar</button></div>
-    <div class="mini-row"><span>Le pagan</span><b>${p.amount ? fmtMoney(p.amount) + ' · ' + itemWhen(p) : 'Sin anotar'}</b></div>
-    <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.me||0) > 0 ? fmtMoney(cd.budget.me) : 'Sin anotar'}</b></div>
-  </div>`;
   html += `<button class="pick" style="margin-bottom:12px;" onclick="setTab('home')"><span><b>Tu semana completa</b><br><span class="item-meta" style="margin:0;">Pagos de la semana, revisar movimientos, ya lo pagué…</span></span><span class="chevron">›</span></button>`;
   return html;
 }
@@ -991,7 +991,7 @@ function renderCoupleMe(){
 function renderCoupleHerPay(){
   const cd = coupleData(), pn = escapeAttr(partnerName()), p = cd.pay.her;
   return `<div class="card">
-    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${pn}</p></div><button class="card-link" onclick="coupleSeg='semanas';couplePayEdit=true;render();window.scrollTo(0,0)">Cambiar</button></div>
+    <div class="card-head"><div><p class="card-title">Pago y presupuesto de ${pn}</p></div><button class="card-link" onclick="goCouplePay()">Cambiar</button></div>
     <div class="mini-row"><span>Le pagan</span><b>${p.amount ? fmtMoney(p.amount) + ' · ' + itemWhen(p) : 'Sin anotar'}</b></div>
     <div class="mini-row"><span>Para gastar cada semana</span><b>${(+cd.budget.her||0) > 0 ? fmtMoney(cd.budget.her) : 'Sin anotar'}</b></div>
   </div>`;
@@ -1028,3 +1028,152 @@ function coupleIsMain(){
 }
 function mainTab(){ return coupleIsMain() ? 'couple' : 'home'; }
 function setCoupleHome(on){ prefs.coupleHome = !!on; savePrefs(); render(); showToast(on ? 'La app abre en Nosotros.' : 'La app abre en tu semana.'); }
+
+// =====================================================================
+//  APP EN PAREJA, SIMPLE: Inicio · Semanas · Personas · Movimientos · Más
+//  (se activa cuando la parte en pareja está configurada)
+// =====================================================================
+let peopleSeg = 'yo';
+// Pantallas de detalle que siguen existiendo y la pestaña de abajo a la que pertenecen.
+const C_PARENT = { home:'couple', debts:'people', import:'cmov', mov:'cmov', cplan:'more', ccasa:'more', csum:'more', fx:'more' };
+function cActiveParent(){ return C_PARENT[activeTab] || activeTab; }
+// Navegación desde los botones viejos de "Nosotros" (setCoupleSeg / openCouple).
+function cGo(seg){
+  coupleDebtEdit = null; coupleSharedEdit = null; coupleExpEdit = null;
+  const map = { resumen:'csum', semanas:'cweeks', plan:'cplan', compartidos:'ccasa' };
+  if(seg === 'yo' || seg === 'ella'){ peopleSeg = seg; activeTab = 'people'; }
+  else activeTab = map[seg] || 'couple';
+  editingItem = null; confirmingDeleteId = null; formOpen = {};
+  render(); window.scrollTo(0,0);
+}
+function goCouplePay(){ couplePayEdit = true; if(coupleIsMain()) cGo('semanas'); else { coupleSeg = 'semanas'; render(); window.scrollTo(0,0); } }
+function setPeopleSeg(s){ peopleSeg = s; coupleDebtEdit = null; coupleExpEdit = null; render(); window.scrollTo(0,0); }
+
+// ---------------------------------------------------------------- NOMBRES (para que no se confunda quién es quién)
+function namesClash(){
+  const a = (myName() || '').trim().toLowerCase(), b = (coupleData().partnerName || '').trim().toLowerCase();
+  return !firstName() || a === b;
+}
+function saveCoupleNames(){
+  const me = ((document.getElementById('cn-me') || {}).value || '').trim();
+  const her = ((document.getElementById('cn-her') || {}).value || '').trim();
+  if(!me || !her){ showToast('Escribe los dos nombres.'); return; }
+  if(me.toLowerCase() === her.toLowerCase()){ showToast('Pon un nombre distinto para cada uno.'); return; }
+  prefs.name = me; savePrefs();
+  coupleData().partnerName = her; coupleSave();
+  render(); showToast('Listo: ' + me + ' y ' + her + '.');
+}
+function renderNamesCard(force){
+  if(!force && !namesClash()) return '';
+  return `<div class="card" style="border-color:var(--accent);">
+    <p class="card-title">¿Quién es quién?</p>
+    <p class="item-meta" style="margin:4px 0 10px 0;">"Tú" es la persona dueña de este teléfono: sus datos son los de la app (banco, deudas, gastos fijos). La pareja tiene su propia pestaña.</p>
+    <div class="field-row"><div class="field"><label>Tú (este teléfono)</label><input type="text" id="cn-me" value="${escapeAttr(firstName() && !namesClash() ? prefs.name : '')}" placeholder="Ej: Brandon"></div>
+      <div class="field"><label>Tu pareja</label><input type="text" id="cn-her" value="${escapeAttr(coupleData().partnerName || '')}" placeholder="Ej: Mari"></div></div>
+    <button class="btn btn-solid btn-block" onclick="saveCoupleNames()">Guardar nombres</button>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- INICIO
+function setCoupleCash(v){
+  const cd = coupleData();
+  cd.cash = { amount: parseMoney(v), date: todayISO() };
+  coupleSave(); render(); showToast('Saldo de hoy guardado. Las semanas se recalcularon.');
+}
+function renderCHome(c){
+  const cd = coupleData();
+  const mn = escapeAttr(myName()), pn = escapeAttr(partnerName());
+  let html = renderNamesCard(false);
+  const w = coupleWeeks(1)[0];
+  const g = coupleWeekGoal();
+  const inc = coupleWeeklyIncome();
+  const cash = coupleCashStart();
+  const leftover = w ? w.end : cash.amount;
+  const ok = leftover >= 0 && (!w || w.low >= 0);
+
+  // 1) Esta semana
+  html += `<div class="card hero-card">
+    <p class="hero-label">Esta semana (${w ? fmtRange(w.ws, w.we) : ''})</p>
+    <p class="hero-number ${ok ? 'good' : 'warn'}">${ok ? 'Alcanza' : 'Falta ' + fmtMoney(Math.abs(Math.min(leftover, w ? w.low : 0)))}</p>
+    <div class="mini-row"><span>Tienen hoy</span><b>${fmtMoney(cash.amount)}</b></div>
+    <div class="mini-row"><span>Entra esta semana</span><b style="color:var(--good);">+${fmtMoney(w ? w.tin : 0)}</b></div>
+    <div class="mini-row"><span>Vence esta semana</span><b>−${fmtMoney(w ? w.tout : 0)}</b></div>
+    <div class="hero-split"><span class="lbl">Les queda al final de la semana</span><span class="val" style="color:${leftover >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(leftover)}</span></div>
+  </div>`;
+
+  // 2) La meta de cada semana
+  const diff = inc.total - g.perWeek;
+  html += `<div class="card clickable" style="cursor:pointer;" onclick="setTab('cweeks')">
+    <div class="card-head" style="margin-bottom:4px;"><div><p class="card-title">Deben ganar por semana</p><p class="card-sub">Promedio de lo que vence en las próximas semanas</p></div><span class="chevron">›</span></div>
+    <div class="mini-row"><span>Meta entre los dos</span><b>${fmtMoney(g.perWeek)}</b></div>
+    ${inc.total > 0 ? `<div class="mini-row"><span>Ganan (${mn} ${fmtMoney(inc.me)} + ${pn} ${fmtMoney(inc.her)})</span><b>${fmtMoney(inc.total)}</b></div>
+      <div class="mini-row"><span>${diff >= 0 ? 'Sobra por semana' : 'Falta por semana'}</span><b style="color:${diff >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(Math.abs(diff))}</b></div>` : `<p class="item-meta">Anota cuánto les pagan en Personas.</p>`}
+    ${g.low.w && g.low.low < 0 ? `<p class="item-meta" style="color:var(--warn);margin:6px 0 0 0;">Ojo: la semana del ${fmtRange(g.low.w.ws, g.low.w.we)} la cuenta quedaría en ${fmtMoney(g.low.low)}.</p>` : ''}
+  </div>`;
+
+  // 3) Lo que vence: lo tuyo con "Ya lo pagué", lo de ella como lista
+  const mineSoon = (c.upcoming || []).filter(u => u.days <= 7);
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const herSoon = coupleWeekEvents(t0, addDays(t0, 7)).outs.filter(x => x.owner !== 'yo');
+  html += `<div class="card">
+    <div class="card-head" style="margin-bottom:6px;"><div><p class="card-title">Lo que vence</p><p class="card-sub">Próximos 7 días</p></div></div>
+    ${mineSoon.length ? `<p class="sub-head" style="margin:4px 0;"><i class="own-dot" style="background:${ownerColor('yo')};"></i>${mn}</p>${mineSoon.map(renderUpcomingRow).join('')}` : ''}
+    ${herSoon.length ? `<p class="sub-head" style="margin:10px 0 4px 0;"><i class="own-dot" style="background:${ownerColor('ella')};"></i>${pn} y los dos</p>${herSoon.map(x => `<div class="mini-row"><span>${capFirst(x.date.toLocaleDateString('es-ES', { weekday:'short', day:'numeric' }))} · ${escapeAttr(x.name)}</span><b>${fmtMoney(x.amount)}</b></div>`).join('')}` : ''}
+    ${!mineSoon.length && !herSoon.length ? '<p class="empty-note" style="padding-top:0;">Nada vence en los próximos 7 días.</p>' : ''}
+  </div>`;
+
+  html += renderLoansDueCard();
+  const q = renderQuestionsCard();
+  if(q) html += `<button class="pick" style="margin-bottom:12px;border-color:var(--accent);" onclick="setTab('cmov')"><span><b>Hay movimientos por revisar</b><br><span class="item-meta" style="margin:0;">Ponles categoría para que las cuentas den bien</span></span><span class="chevron">›</span></button>`;
+
+  // 4) Saldo y deudas
+  const debts = coupleDebts().filter(d => !d.excluded);
+  const total = debts.reduce((s,d) => s + d.balance, 0);
+  const sim = debts.length ? simulateDebts(debts, Math.max(0, cd.plan.extra || 0), cd.plan.method === 'snowball' ? 'snowball' : 'avalanche') : null;
+  html += `<div class="mini-grid">
+    <div class="mini"><p class="mini-label">Saldo de hoy</p>
+      <input class="mini-input" type="text" inputmode="decimal" value="${cash.amount}" onchange="setCoupleCash(this.value)">
+      <p class="mini-foot">Toca para cambiarlo</p></div>
+    <div class="mini" onclick="cGo('plan')" style="cursor:pointer;"><p class="mini-label">Deuda de los dos</p>
+      <p class="mini-value" style="color:var(--warn);">${fmtMoney(total)}</p>
+      <p class="mini-foot">${sim && !sim.stuck ? 'Libres en ' + fmtMonths(sim.months) : 'Ver el plan'}</p></div>
+  </div>`;
+  return html;
+}
+
+// ---------------------------------------------------------------- PERSONAS
+function renderCPeople(){
+  const segs = [['yo', myName()], ['ella', partnerName()]];
+  let html = renderNamesCard(false);
+  html += `<div class="seg">${segs.map(([k,l]) => `<button class="${peopleSeg===k?'active':''}" onclick="setPeopleSeg('${k}')"><i class="own-dot" style="background:${ownerColor(k === 'yo' ? 'yo' : 'ella')};"></i>${escapeAttr(l)}${k === 'yo' ? ' <span style="opacity:.6;font-size:11px;">(tú)</span>' : ''}</button>`).join('')}</div>`;
+  html += peopleSeg === 'ella' ? renderCoupleHer() : renderCoupleMe();
+  html += `<button class="card-link" style="padding:4px 2px 14px 2px;" onclick="document.getElementById('names-anchor').innerHTML=renderNamesCard(true)">Cambiar los nombres</button><div id="names-anchor"></div>`;
+  return html;
+}
+
+// ---------------------------------------------------------------- MOVIMIENTOS
+function renderCMov(){
+  const pn = escapeAttr(partnerName()), mn = escapeAttr(myName());
+  let html = `<div class="card">
+    <div class="card-head"><div><p class="card-title">Subir movimientos</p><p class="card-sub">Extractos en PDF o capturas de la app del banco</p></div></div>
+    <div class="btn-row"><button class="btn btn-primary" style="flex:1;" onclick="setTab('import')">De ${mn}<br><span style="font-size:11px;opacity:.75;">TD Bank · cuenta conjunta</span></button>
+      <button class="btn" style="flex:1;" onclick="peopleSeg='ella';setTab('people');setTimeout(()=>{const el=document.getElementById('couple-input');if(el)el.scrollIntoView({block:'center'});},150)">De ${pn}<br><span style="font-size:11px;opacity:.75;">Bank of America</span></button></div>
+  </div>`;
+  html += renderQuestionsCard();
+  html += renderCoupleMovesCard();
+  html += `<button class="pick" style="margin-bottom:12px;" onclick="setTab('mov')"><span><b>Detalle de los movimientos de ${mn}</b><br><span class="item-meta" style="margin:0;">Ingresos, hormiga, banco y préstamos</span></span><span class="chevron">›</span></button>`;
+  return html;
+}
+
+// ---------------------------------------------------------------- MÁS (parte de arriba)
+function renderCMoreTop(){
+  let html = renderAppsBar();
+  const pick = (fn, t, sub) => `<button class="pick" style="margin-bottom:10px;" onclick="${fn}"><span><b>${t}</b><br><span class="item-meta" style="margin:0;">${sub}</span></span><span class="chevron">›</span></button>`;
+  html += pick("cGo('plan')", 'Plan de deudas', 'Avalancha o bola de nieve: en qué orden pagar y cuándo quedan libres');
+  html += pick("cGo('compartidos')", 'Gastos de la casa', 'Qué pone cada uno');
+  html += pick("cGo('resumen')", 'El mes de los dos', 'Lo que entra, lo que vence y lo que sobra en un mes');
+  html += pick("setTab('home')", 'Mi semana (detalle)', 'La vista anterior con todo: metas, gráficas, historial');
+  html += `<div class="card"><div class="mini-row" style="border:none;"><span>Usar la app en pareja (Inicio · Semanas · Personas)</span>
+    <b><button class="chip active" onclick="setCoupleHome(true)">Sí</button> <button class="chip" onclick="setCoupleHome(false)">No</button></b></div></div>`;
+  return html;
+}

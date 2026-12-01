@@ -34,6 +34,7 @@ function appBack(){
   if(sheet){ closeSheet(); return true; }
   if(importPreview){ cancelImport(); return true; }
   if(editingItem || Object.keys(formOpen).some(k=>formOpen[k])){ editingItem = null; formOpen = {}; render(); return true; }
+  if(typeof coupleIsMain === 'function' && coupleIsMain() && C_PARENT[activeTab] && activeTab !== 'home'){ setTab(C_PARENT[activeTab]); return true; }
   if(typeof coupleBackTo !== 'undefined' && coupleBackTo && activeTab === 'debts'){ coupleBackTo = false; setTab('couple'); return true; }
   const main = typeof mainTab === 'function' ? mainTab() : 'home';
   if(activeTab !== main){ setTab(main); return true; }

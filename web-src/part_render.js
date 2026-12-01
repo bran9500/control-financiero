@@ -6,6 +6,7 @@ let debtFormFreq = 'month', debtFormFor = null;
 let showOlder = {}; // { lista: bool } — meses anteriores escondidos por defecto
 
 const ICONS = {
+  calendar:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>',
   couple:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><circle cx="16.5" cy="9" r="2.6"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M14.5 14.3c.6-.2 1.3-.3 2-.3 2.3 0 4 1.5 4.5 4.5"/></svg>',
   search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -16,7 +17,8 @@ const ICONS = {
   import:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>',
   more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg>'
 };
-const TAB_TITLES = { home:'Tu semana', mov:'Movimientos', debts:'Deudas y fijos', import:'Subir extracto', more:'Más', couple:'Nosotros', settings:'Ajustes', help:'Ayuda' };
+const TAB_TITLES = { home:'Tu semana', mov:'Movimientos', debts:'Deudas y fijos', import:'Subir extracto', more:'Más', couple:'Nosotros', settings:'Ajustes', help:'Ayuda',
+  cweeks:'Semanas', people:'Personas', cmov:'Movimientos', cplan:'Plan de deudas', ccasa:'Gastos de la casa', csum:'El mes de los dos' };
 
 function render(){
   const app = document.getElementById('app');
@@ -41,8 +43,14 @@ function render(){
   else if(activeTab === 'import') body = renderImportTab();
   else if(activeTab === 'settings') body = renderSettingsPage();
   else if(activeTab === 'help') body = renderHelpPage();
-  else if(activeTab === 'couple') body = renderCoupleTab();
-  else body = renderMoreTab(c);
+  else if(activeTab === 'couple') body = coupleIsMain() ? renderCHome(c) : renderCoupleTab();
+  else if(activeTab === 'cweeks') body = renderCoupleWeeks();
+  else if(activeTab === 'people') body = renderCPeople();
+  else if(activeTab === 'cmov') body = renderCMov();
+  else if(activeTab === 'cplan') body = renderCouplePlan();
+  else if(activeTab === 'ccasa') body = renderCoupleShared();
+  else if(activeTab === 'csum') body = renderCoupleSummary();
+  else body = (coupleIsMain() ? renderCMoreTop() : '') + renderMoreTab(c);
 
   app.innerHTML = previewBanner() + renderTopbar() + body + renderTabbar() + renderSheet(c);
   renderStatusOnly();
@@ -53,7 +61,7 @@ function renderTopbar(){
   return `<div class="topbar" data-tour="topbar">
     <div>
       <p class="greeting">${greetingLine()}</p>
-      <p class="page-title">${activeTab==='home' ? 'Tu ' + PL().noun : TAB_TITLES[activeTab]}</p>
+      <p class="page-title">${activeTab==='home' ? 'Tu ' + PL().noun : (activeTab==='couple' && typeof coupleIsMain==='function' && coupleIsMain()) ? 'Inicio' : TAB_TITLES[activeTab]}</p>
       <p class="today">${todayStr}</p>
     </div>
     <div class="top-actions">
@@ -68,11 +76,13 @@ function renderTopbar(){
 }
 
 function renderTabbar(){
-  const tabs = (typeof coupleIsMain === 'function' && coupleIsMain())
-    ? [['couple','Nosotros'],['mov','Movimientos'],['debts','Deudas'],['import','Subir extracto'],['more','Más']]
-    : [['home','Inicio'],['mov','Movimientos'],['debts','Deudas'],['import','Subir extracto'],['more','Más']];
-  return `<nav class="tabbar">${tabs.map(([k,l]) => `
-    <button class="${activeTab===k || (k==='couple' && activeTab==='home')?'active':''}" data-tour="tab-${k}" onclick="setTab('${k}')"><span class="pill">${ICONS[k] || ICONS.couple}</span>${l}</button>`).join('')}
+  const cm = typeof coupleIsMain === 'function' && coupleIsMain();
+  const tabs = cm
+    ? [['couple','Inicio','home'],['cweeks','Semanas','calendar'],['people','Personas','couple'],['cmov','Movimientos','mov'],['more','Más','more']]
+    : [['home','Inicio','home'],['mov','Movimientos','mov'],['debts','Deudas','debts'],['import','Subir extracto','import'],['more','Más','more']];
+  const cur = cm ? cActiveParent() : activeTab;
+  return `<nav class="tabbar">${tabs.map(([k,l,ic]) => `
+    <button class="${cur===k?'active':''}" data-tour="tab-${k}" onclick="setTab('${k}')"><span class="pill">${ICONS[ic] || ICONS.couple}</span>${l}</button>`).join('')}
   </nav>`;
 }
 
@@ -758,7 +768,7 @@ function renderImportPreview(){
 function renderMoreTab(c){
   let html = '';
   const cdm = coupleData();
-  html += `<button class="pick" style="margin-bottom:12px;" onclick="openCouple('resumen')"><span><b>Finanzas en pareja</b><br><span class="item-meta" style="margin:0;">${cdm.partnerName ? 'Tú y ' + escapeAttr(partnerName()) + ': deudas, plan y gastos compartidos' : 'Juntar tus finanzas con las de tu pareja sin mezclar los datos'}</span></span><span class="chevron">›</span></button>`;
+  if(!(typeof coupleIsMain === 'function' && coupleIsMain())) html += `<button class="pick" style="margin-bottom:12px;" onclick="openCouple('resumen')"><span><b>Finanzas en pareja</b><br><span class="item-meta" style="margin:0;">${cdm.partnerName ? 'Tú y ' + escapeAttr(partnerName()) + ': deudas, plan y gastos compartidos' : 'Juntar tus finanzas con las de tu pareja sin mezclar los datos'}</span></span><span class="chevron">›</span></button>`;
 
   html += renderSection('savings', 'Ahorro', '', `
     <div class="tab-row">
@@ -789,7 +799,7 @@ function renderMoreTab(c){
   const totalPaidDebts = (data.history.paidDebts||[]).reduce((s,p)=>s+(p.balance||0),0);
   const totalLoansOut = data.loans.filter(l=>!l.returned).reduce((s,l)=>s+(l.amount||0),0);
   const totalSavings = savingsTotal('emergency') + savingsTotal('investments');
-  html += renderSection('balance', 'Balance y estadísticas', '', `<div class="stat-list">
+  html += renderSection('balance', (typeof coupleIsMain === 'function' && coupleIsMain()) ? 'Tu balance personal (solo lo tuyo)' : 'Balance y estadísticas', '', `<div class="stat-list">
     <div class="clickable" style="cursor:pointer;" onclick="sheet={type:'incomeList', from:'${statsFrom}'};render()">${mrow('Lo que ganas al mes ›', fmtMoney(incMonth), 'var(--good)', `Promedio: ${fmtMoney(avgIncome)} ${PL().por}. Toca para ver cada ingreso y su fecha.`)}</div>
     ${mrow('Gastos fijos', '−' + fmtMoney(expMonth), '', `${data.expenses.length} gasto${data.expenses.length===1?'':'s'} fijo${data.expenses.length===1?'':'s'} (renta, servicios…)`)}
     ${mrow('Pagos de deudas', '−' + fmtMoney(debtFixed), '', 'Los que no se pueden mover')}

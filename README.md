@@ -161,3 +161,8 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - Nueva pestaña con **tu nombre** en Nosotros, igual de simple que la de ella: tus deudas (con cuándo se paga cada una), tus gastos con su frecuencia, tu pago y tu presupuesto. Al tocar algo se abre para editarlo; "atrás" vuelve a Nosotros.
 - **Presupuesto semanal para gastar** de cada uno: es lo único aparte; todo lo demás sale de la cuenta de los dos. Entra en Semanas y en la meta semanal.
 - **Movimientos de los dos** del mes en Nosotros, con de quién es cada uno.
+
+### 3.52 — La app en pareja, más simple
+- Con la parte en pareja configurada, la app queda en 4 pestañas: **Inicio** (esta semana: si alcanza, lo que vence con "Ya lo pagué", saldo y deuda de los dos), **Semanas**, **Personas** (tú y tu pareja con la misma vista: pago, presupuesto, deudas y gastos) y **Movimientos** (subir extractos/capturas de los dos, revisar y la lista de los dos), más **Más** (apps, plan de deudas, gastos de la casa, el mes de los dos, tu semana en detalle).
+- "¿Quién es quién?": si los dos nombres son iguales o falta el tuyo, la app pide los nombres para no confundir las pestañas.
+- "Atrás" vuelve a la pestaña de donde vienes. Se puede volver a la vista anterior desde Más.
