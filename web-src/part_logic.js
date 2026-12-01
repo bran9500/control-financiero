@@ -23,7 +23,8 @@ function normalizeData(parsed){
       // Momento (ms) en que se fijó el saldo: lo anotado antes ya está dentro de ese saldo.
       // Si nunca se guardó, se toma "ahora" para no volver a sumar lo que ya está en la cuenta.
       balanceAsOf: (parsed.settings && parsed.settings.balanceAsOf) || Date.now(),
-      balanceDay: (parsed.settings && parsed.settings.balanceDay) || ''
+      balanceDay: (parsed.settings && parsed.settings.balanceDay) || '',
+      shotDedupV1: (parsed.settings && parsed.settings.shotDedupV1) || ''
     },
     savings: {
       emergency: { movements: (parsed.savings && parsed.savings.emergency && parsed.savings.emergency.movements) || [] },
@@ -201,11 +202,13 @@ function loadData(){
   }
   loaded = true;
   const ghosts = cleanGhostTransactions();
+  const shotDups = (typeof cleanShotDuplicates === 'function' && loadState === 'ok') ? cleanShotDuplicates() : 0;
   const twins = mergeExactTwins();
   applyPrefs();
   render();
   if(loadState === 'ok') scheduleNativeReminders();
   if(twins) setTimeout(() => showToast(`Encontré ${twins} gasto${twins===1?'':'s'} fijo${twins===1?'':'s'} guardado${twins===1?'':'s'} dos veces (mismo nombre, monto y día) y los uní. Ya no se cuentan doble.`), 900);
+  if(shotDups) setTimeout(() => showToast(`Quité ${shotDups} movimiento${shotDups===1?'':'s'} que se habían guardado dos veces al subir capturas en días distintos. Los saldos de las deudas se corrigieron.`), 1400);
   if(ghosts) setTimeout(() => showToast(`Quité ${ghosts} movimiento${ghosts===1?'':'s'} falso${ghosts===1?'':'s'} que salían de la tabla de saldos del PDF (no eran pagos de verdad).`), 400);
 }
 

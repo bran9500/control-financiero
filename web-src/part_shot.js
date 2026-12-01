@@ -201,6 +201,55 @@ function sameMove(a, b){
   return Math.abs(da - db) <= 5 * 86400000;
 }
 
+// Los movimientos pendientes de la app de TD salen sin fecha: se guardan con la fecha del día en que subes
+// la captura. Si los vuelves a subir otro día, la fecha cambia y antes se contaban dos veces.
+// Ahora: mismo código de confirmación (Zelle, Remitly, Amazon…) = mismo movimiento, aunque cambie la fecha;
+// y un pendiente con el mismo monto y comercio que otro de hasta 7 días antes, también.
+const SHOT_GENERIC = /^(DEBIT|CARD|AUTHORIZATION|PURCHASE|PAYMENT|TEMP|AUTH|RECEIVED|SENT|TRANSFER|DEPOSIT|ZELLE|VISA|ELECTRONIC|MOBILE)$/;
+function shotRefs(desc){
+  return new Set((String(desc).toUpperCase().match(/[A-Z0-9]{6,}/g) || []).filter(w => /[A-Z]/.test(w) && /\d/.test(w)));
+}
+function shotKeyWords(desc){
+  return new Set(String(desc).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length >= 4 && /[A-Z]/.test(w) && !SHOT_GENERIC.test(w) && !/\d/.test(w)));
+}
+function isPendingShot(t){ return t.src === 'shot' && !!t.pending; }
+function sameMoveLoose(a, b){
+  if(a.dir !== b.dir || Math.round(a.amount*100) !== Math.round(b.amount*100)) return false;
+  const days = Math.abs(new Date(a.date + 'T00:00:00') - new Date(b.date + 'T00:00:00')) / 86400000;
+  const ra = shotRefs(a.desc), rb = shotRefs(b.desc);
+  for(const r of ra) if(rb.has(r)) return days <= 30;
+  if(ra.size && rb.size) return false;                       // los dos tienen código y es distinto: son dos pagos
+  if((isPendingShot(a) || isPendingShot(b)) && days <= 7){
+    if(merchantKey(a.desc) === merchantKey(b.desc)) return true;
+    const wa = shotKeyWords(a.desc), wb = shotKeyWords(b.desc);
+    for(const w of wa) if(wb.has(w)) return true;
+  }
+  return days <= 5;
+}
+// Limpieza (una sola vez): quita los pendientes de captura que quedaron guardados dos o tres veces.
+function cleanShotDuplicates(){
+  if(!data || !data.bank || !data.settings || data.settings.shotDedupV1) return 0;
+  const list = (data.bank.transactions || []).slice().sort((a,b) => a.date.localeCompare(b.date) || (isPendingShot(a) ? 1 : 0) - (isPendingShot(b) ? 1 : 0));
+  const kept = [], drop = new Set();
+  list.forEach(t => {
+    if(t.src === 'shot' && t.category !== 'ignore'){
+      const twin = kept.find(k => k.src === 'shot' && sameMoveLoose(k, t) && (isPendingShot(t) || isPendingShot(k) || [...shotRefs(t.desc)].some(r => shotRefs(k.desc).has(r))));
+      if(twin){
+        drop.add(t.id);
+        if(typeof unlinkTx === 'function') unlinkTx(t);
+        if(t.category === 'loan' && typeof removeLoanFromTx === 'function') removeLoanFromTx(t);
+        if(t.category === 'loanback' && typeof removeRepayment === 'function') removeRepayment(t);
+        return;
+      }
+    }
+    kept.push(t);
+  });
+  data.settings.shotDedupV1 = todayISO();
+  if(drop.size) data.bank.transactions = data.bank.transactions.filter(t => !drop.has(t.id));
+  try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }catch(e){}
+  return drop.size;
+}
+
 function buildShotPreview(txs, balance, nFiles, warnings){
   // repetidos entre capturas que se pisan
   const uniq = [];
@@ -208,7 +257,7 @@ function buildShotPreview(txs, balance, nFiles, warnings){
   const usedStored = new Set();
   const fresh = []; let dup = 0;
   uniq.forEach(t => {
-    const hit = bankList().find(s => !usedStored.has(s.id) && sameMove(s, t));
+    const hit = bankList().find(s => !usedStored.has(s.id) && sameMoveLoose(s, t));
     if(hit){ usedStored.add(hit.id); dup++; return; }
     fresh.push(t);
   });

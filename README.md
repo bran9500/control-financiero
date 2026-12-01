@@ -143,3 +143,12 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - **Compartidos**: gastos de la casa y qué % pone cada uno.
 - El lector de PDF ahora entiende el formato de Bank of America (periodo, saldo final, cargos por servicio).
 - Limpieza en Más: Balance y Estadísticas en una sola sección; se quitan las tarjetas repetidas de "Mis apps" (ya están en Inicio) y "Ajustes y ayuda" (ya están arriba).
+
+### 3.49 — Semana a semana en pareja
+- **Nosotros → Semanas**: cuánto deben ganar entre los dos por semana, lo que ganan hoy y lo que sobra o falta; semana a semana lo que entra, lo que sale y lo que queda en la cuenta (empezando con el saldo de hoy), con aviso si alguna semana quedaría en rojo; resumen por mes; 4, 8, 12 o 26 semanas.
+- **Cómo les pagan**: el pago de cada uno (cada semana, cada 2 semanas o cada mes), el saldo de hoy y el gasto del día a día.
+- **Gastos de ella** con su frecuencia, y día de pago en sus deudas. Gastos de la casa con "ya está en mis gastos fijos" para no contarlos dos veces.
+- "El mes de los dos" ahora sale de la misma cuenta que Semanas (los números cuadran). Tarjeta de inicio con la meta semanal.
+- **Conceptos básicos**: qué significa cada cosa (entra, sale, queda, mínimo, extra, avalancha, bola de nieve, flexible, interés).
+- Arreglo: los movimientos pendientes subidos en capturas de días distintos ya no se cuentan dos veces (mismo código de Zelle/Remitly/Amazon, o mismo monto y comercio a 7 días); los que ya estaban repetidos se quitan solos y se corrigen los saldos de las deudas.
+- Las deudas con pagos programados (ej. una orden) usan el próximo pago como mínimo en el plan.

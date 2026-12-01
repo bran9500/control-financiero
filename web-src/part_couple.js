@@ -15,7 +15,9 @@ let coupleMovFilter = 'mes';        // mes | todo
 
 function coupleEmpty(){
   return { partnerName:'', debts:[], incomes:[], txs:[], imports:[], shared:[], rules:{},
-           plan:{ extra:0, method:'avalanche' }, excludeMine:{} };
+           plan:{ extra:0, method:'avalanche' }, excludeMine:{},
+           pay:{ me:{ amount:0, freq:'week', weekday:5, anchor:'' }, her:{ amount:0, freq:'biweek', weekday:6, anchor:'' } },
+           cash:{ amount:null, date:'' }, herExpenses:[], weeks:8, daily:0 };
 }
 function coupleData(){
   let raw = null;
@@ -26,6 +28,10 @@ function coupleData(){
   const d = coupleEmpty();
   Object.keys(d).forEach(k => { if(p[k] !== undefined) d[k] = p[k]; });
   d.plan = Object.assign({ extra:0, method:'avalanche' }, p.plan || {});
+  const pp = p.pay || {};
+  d.pay = { me: Object.assign({ amount:0, freq:'week', weekday:5, anchor:'' }, pp.me || {}),
+            her: Object.assign({ amount:0, freq:'biweek', weekday:6, anchor:'' }, pp.her || {}) };
+  d.cash = Object.assign({ amount:null, date:'' }, p.cash || {});
   coupleCache = d; coupleRaw = raw;
   return d;
 }
@@ -40,7 +46,7 @@ function coupleSave(){
 function partnerName(){ const n = (coupleData().partnerName || '').trim(); return n || 'Ella'; }
 function myName(){ return (typeof firstName === 'function' && firstName()) || 'Yo'; }
 function openCouple(seg){ if(seg) coupleSeg = seg; setTab('couple'); }
-function setCoupleSeg(s){ coupleSeg = s; coupleDebtEdit = null; coupleSharedEdit = null; render(); window.scrollTo(0,0); }
+function setCoupleSeg(s){ coupleSeg = s; coupleDebtEdit = null; coupleSharedEdit = null; coupleExpEdit = null; render(); window.scrollTo(0,0); }
 
 // ---------------------------------------------------------------- DEUDAS DE LOS DOS
 // Todas las deudas del plan en un mismo formato, con su dueño. Las tuyas se leen tal cual de Deudas.
@@ -48,11 +54,19 @@ function coupleDebts(){
   const cd = coupleData();
   const mine = (data.debts || []).filter(d => (d.balance || 0) > 0.004).map(d => ({
     id:'m:'+d.id, srcId:d.id, owner:'yo', name:d.name, balance:+d.balance || 0, rate:+d.rate || 0,
-    min:+d.monthlyPayment || 0, excluded: !!cd.excludeMine[d.id] }));
+    min:myDebtMin(d), excluded: !!cd.excludeMine[d.id] }));
   const hers = (cd.debts || []).filter(d => (d.balance || 0) > 0.004).map(d => ({
     id:'p:'+d.id, srcId:d.id, owner: d.owner === 'ambos' ? 'ambos' : 'ella', name:d.name, balance:+d.balance || 0,
     rate:+d.rate || 0, min:+d.min || 0, excluded:false }));
   return mine.concat(hers);
+}
+// Pago mínimo al mes de una de tus deudas: abono semanal, cuota mensual o el próximo pago programado (ej. los de una orden).
+function myDebtMin(d){
+  if(d.payFreq === 'week' && (+d.weeklyPayment || 0) > 0) return (+d.weeklyPayment) * 52 / 12;
+  if((+d.monthlyPayment || 0) > 0) return +d.monthlyPayment;
+  const t = todayISO();
+  const up = (d.schedule || []).filter(x => x.date >= t).sort((a,b) => a.date.localeCompare(b.date))[0];
+  return up ? Math.min(+up.amount || 0, +d.balance || 0) : 0;
 }
 function ownerLabel(o){ return o === 'yo' ? myName() : o === 'ambos' ? 'Los dos' : partnerName(); }
 function ownerColor(o){ return o === 'yo' ? 'var(--s1)' : o === 'ambos' ? 'var(--s3)' : 'var(--s2)'; }
@@ -116,27 +130,36 @@ function monthlyAvg(items, maxDays){
 function coupleTxsByCat(cat){ return (coupleData().txs || []).filter(t => t.category === cat); }
 function coupleNumbers(){
   const cd = coupleData();
-  const myIncome = monthlyAvg(allIncomes());
+  // Si anotaron cuánto les pagan (pestaña Semanas), se usa eso; si no, el promedio de lo que entró.
+  const myPaySet = (+cd.pay.me.amount || 0) > 0, herPaySet = (+cd.pay.her.amount || 0) > 0;
+  const myIncome = myPaySet ? itemMonthly(cd.pay.me) : monthlyAvg(allIncomes());
   const myVar = monthlyAvg(allHormiga().concat(allOtherSpend()));
   const myFixed = (data.expenses || []).reduce((s,e) => s + expenseMonthly(e), 0);
-  const herIncome = monthlyAvg((cd.incomes || []).concat(coupleTxsByCat('income')));
-  const herSpend = monthlyAvg(coupleTxsByCat('gasto').concat(coupleTxsByCat('fixed')));
-  // Los gastos compartidos: tu parte ya puede estar en tus gastos fijos; aquí se suman solo como referencia.
+  const herIncome = herPaySet ? itemMonthly(cd.pay.her) : monthlyAvg((cd.incomes || []).concat(coupleTxsByCat('income')));
+  const herExp = (cd.herExpenses || []).reduce((s,x) => s + itemMonthly(x), 0);
+  const herSpend = (cd.herExpenses || []).length ? herExp : monthlyAvg(coupleTxsByCat('gasto').concat(coupleTxsByCat('fixed')));
+  // Gastos de la casa: los que ya están en tus gastos fijos no se suman otra vez.
   const sharedTotal = (cd.shared || []).reduce((s,x) => s + (+x.amount || 0), 0);
+  const sharedExtra = (cd.shared || []).filter(x => x.inMine === false).reduce((s,x) => s + (+x.amount || 0), 0);
   const debts = coupleDebts().filter(d => !d.excluded);
   const mins = debts.reduce((s,d) => s + d.min, 0);
   const income = myIncome + herIncome;
-  const spend = myVar + myFixed + herSpend;
-  const free = income - spend - mins;
-  return { myIncome, myVar, myFixed, herIncome, herSpend, sharedTotal, mins, income, spend, free, debts,
-           hasHer: (cd.txs || []).length + (cd.incomes || []).length + (cd.debts || []).length > 0 };
+  const spend = myVar + myFixed + herSpend + sharedExtra;
+  // Lo que vence de verdad en las próximas semanas (fijos, gastos de ella, cuotas y pagos programados, sin repetir nada),
+  // pasado a un mes. Es la misma cuenta de la pestaña Semanas, para que los números cuadren.
+  const goal = coupleWeekGoal();
+  const dueMonth = goal.perWeek * 52 / 12;
+  const free = income - dueMonth;
+  return { myIncome, myVar, myFixed, herIncome, herSpend, sharedTotal, sharedExtra, mins, income, spend, free, debts, myPaySet, herPaySet, dueMonth, goal,
+           hasHer: (cd.txs || []).length + (cd.incomes || []).length + (cd.debts || []).length + (cd.herExpenses || []).length > 0 || herPaySet };
 }
 
 // ---------------------------------------------------------------- PANTALLA
 function renderCoupleTab(){
-  const segs = [['resumen','Nosotros'],['plan','Plan de deudas'],['ella', partnerName()],['compartidos','Compartidos']];
+  const segs = [['resumen','Nosotros'],['semanas','Semanas'],['plan','Deudas'],['ella', partnerName()],['compartidos','Casa']];
   let html = `<div class="seg">${segs.map(([k,l]) => `<button class="${coupleSeg===k?'active':''}" onclick="setCoupleSeg('${k}')">${escapeAttr(l)}</button>`).join('')}</div>`;
-  if(coupleSeg === 'plan') html += renderCouplePlan();
+  if(coupleSeg === 'semanas') html += renderCoupleWeeks();
+  else if(coupleSeg === 'plan') html += renderCouplePlan();
   else if(coupleSeg === 'ella') html += renderCoupleHer();
   else if(coupleSeg === 'compartidos') html += renderCoupleShared();
   else html += renderCoupleSummary();
@@ -155,6 +178,7 @@ function renderCoupleSummary(){
       <p class="item-meta" style="margin-top:10px;">Después agrega sus deudas y sube sus extractos de Bank of America en la pestaña con su nombre.</p>
     </div>`;
   }
+  if(cd.partnerName) html += renderCoupleWeekGoalCard();
   const all = n.debts;
   const sumOwner = o => all.filter(d => d.owner === o).reduce((s,d) => s + d.balance, 0);
   const total = all.reduce((s,d) => s + d.balance, 0);
@@ -174,18 +198,17 @@ function renderCoupleSummary(){
 
   const row = (name, val, color, meta, strong) => `<div class="item-row"><div class="item-main"><div class="item-name" ${strong?'style="font-weight:600;"':''}>${name}</div>${meta?`<div class="item-meta">${meta}</div>`:''}</div><div class="item-amounts"><span class="item-amount" style="${color?'color:'+color+';':''}${strong?'font-weight:600;':''}">${val}</span></div></div>`;
   html += `<div class="card">
-    <div class="card-head"><div><p class="card-title">El mes de los dos</p><p class="card-sub">Promedio de los últimos 3 meses con datos</p></div></div>
+    <div class="card-head"><div><p class="card-title">El mes de los dos</p><p class="card-sub">Un mes normal, sumando a los dos</p></div></div>
     <div class="stat-list">
-      ${row('Entra (' + escapeAttr(myName()) + ')', fmtMoney(n.myIncome), 'var(--good)')}
-      ${row('Entra (' + escapeAttr(partnerName()) + ')', fmtMoney(n.herIncome), 'var(--good)', n.hasHer ? '' : 'Sube sus extractos o anota sus ingresos')}
-      ${row('Gastos fijos (' + escapeAttr(myName()) + ')', '−' + fmtMoney(n.myFixed))}
-      ${row('Gasto del día a día (' + escapeAttr(myName()) + ')', '−' + fmtMoney(n.myVar))}
-      ${row('Gastos (' + escapeAttr(partnerName()) + ')', '−' + fmtMoney(n.herSpend), '', 'Lo que sale de su cuenta, sin pagos de deudas ni movimientos entre ustedes')}
-      ${row('Pagos mínimos de deudas', '−' + fmtMoney(n.mins))}
+      ${row('Entra (' + escapeAttr(myName()) + ')', fmtMoney(n.myIncome), 'var(--good)', n.myPaySet ? 'Según lo que anotaste en Semanas' : 'Promedio de lo que te entró los últimos 3 meses')}
+      ${row('Entra (' + escapeAttr(partnerName()) + ')', fmtMoney(n.herIncome), 'var(--good)', n.herPaySet ? 'Según lo que anotaron en Semanas' : n.hasHer ? 'Promedio de sus extractos' : 'Anota cuánto le pagan en Semanas')}
+      ${row('Vence de los dos', '−' + fmtMoney(n.dueMonth), '', `Gastos fijos, gastos de ${escapeAttr(partnerName())}, cuotas y pagos programados (promedio de las próximas ${Math.max(5, cd.weeks || 8)} semanas)${(+cd.daily||0) > 0 ? ' y el día a día' : ''}`)}
+      ${(+cd.daily || 0) > 0 ? '' : `<div class="item-row"><div class="item-main"><div class="item-name">Día a día</div><div class="item-meta">Sin anotar: comida afuera, transporte, antojos… Tu promedio del banco es ${fmtMoney(n.myVar * 12 / 52)} por semana.</div></div>
+        <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="setCoupleDaily(${Math.round(n.myVar * 12 / 52)})">Usarlo</button></div></div>`}
       ${row(n.free >= 0 ? 'Les sobra al mes' : 'Les falta al mes', fmtMoney(Math.abs(n.free)), n.free >= 0 ? 'var(--good)' : 'var(--warn)', n.free > 0 ? 'Eso es lo que podrían poner de más a las deudas.' : '', true)}
     </div>
     ${n.free > 1 && Math.abs((cd.plan.extra || 0) - Math.floor(n.free)) > 1 ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setPlanExtra(${Math.floor(n.free)});setCoupleSeg('plan')">Usar ${fmtMoney(Math.floor(n.free))} extra en el plan</button>` : ''}
-    <p class="item-meta" style="margin-top:10px;">Tus números salen de tu app tal como están; los de ${escapeAttr(partnerName())}, de sus extractos. Nada se mezcla: si borras algo aquí, tu parte no cambia.</p>
+    <p class="item-meta" style="margin-top:10px;">Sale de lo mismo que la pestaña Semanas, así que los números cuadran. Tus datos se quedan en tu app y los de ${escapeAttr(partnerName())} en su pestaña; nada se mezcla.</p>
   </div>`;
 
   if((cd.shared || []).length){
@@ -380,7 +403,8 @@ function submitCoupleDebt(){
   const name = g('cpd-name').trim();
   if(!name){ showToast('Ponle un nombre a la deuda.'); return; }
   const cd = coupleData();
-  const item = { name, balance:parseMoney(g('cpd-bal')), rate:parseMoney(g('cpd-rate')), min:parseMoney(g('cpd-min')), owner: g('cpd-owner') === 'ambos' ? 'ambos' : 'ella' };
+  const item = { name, balance:parseMoney(g('cpd-bal')), rate:parseMoney(g('cpd-rate')), min:parseMoney(g('cpd-min')), owner: g('cpd-owner') === 'ambos' ? 'ambos' : 'ella',
+                 day: Math.max(1, Math.min(31, parseInt(g('cpd-day'), 10) || 1)) };
   if(coupleDebtEdit && coupleDebtEdit !== 'new'){
     const i = cd.debts.findIndex(d => d.id === coupleDebtEdit);
     if(i > -1) cd.debts[i] = Object.assign({}, cd.debts[i], item);
@@ -419,7 +443,7 @@ function renderCoupleHer(){
     ${cd.debts.length ? cd.debts.map((d,i) => `<div class="item-row ${i===0?'list-first':''}">
         <div class="item-main clickable" onclick="coupleDebtEdit='${d.id}';render()">
           <div class="item-name">${escapeAttr(d.name)}${d.owner==='ambos' ? ' <span class="tag-good" style="color:var(--s3);">de los dos</span>' : ''}</div>
-          <div class="item-meta">Debe ${fmtMoney(+d.balance||0)}${d.rate ? ' · ' + d.rate + '% interés' : ''} · mínimo ${fmtMoney(+d.min||0)}/mes</div></div>
+          <div class="item-meta">Debe ${fmtMoney(+d.balance||0)}${d.rate ? ' · ' + d.rate + '% interés' : ' · 0% interés'} · ${fmtMoney(+d.min||0)} el día ${d.day || 1}</div></div>
         ${confirmingDeleteId === d.id ? `<span class="del-confirm"><button class="item-del-yes" onclick="removeCoupleDebt('${d.id}')">Sí, borrar</button><button class="item-del-no" onclick="cancelDelete()">Cancelar</button></span>`
           : `<button class="item-del" onclick="requestDelete('${d.id}')">×</button>`}
       </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin deudas anotadas.</div>'}
@@ -431,12 +455,17 @@ function renderCoupleHer(){
       </div>
       <div class="field-row">
         <div class="field"><label>Pago mínimo al mes</label><input type="text" inputmode="decimal" id="cpd-min" placeholder="0.00" value="${ed && ed.min ? ed.min : ''}"></div>
+        <div class="field"><label>Día que se paga</label><input type="number" inputmode="numeric" min="1" max="31" id="cpd-day" placeholder="1-31" value="${ed && ed.day ? ed.day : ''}"></div>
+      </div>
+      <div class="field-row">
         <div class="field"><label>¿De quién es?</label><select id="cpd-owner"><option value="ella" ${!ed || ed.owner!=='ambos'?'selected':''}>De ${pn}</option><option value="ambos" ${ed && ed.owner==='ambos'?'selected':''}>De los dos</option></select></div>
       </div>
       <p class="item-meta">Tus deudas no se anotan aquí: el plan las toma solas de tu pestaña Deudas.</p>
       <div class="field-row"><button class="btn btn-primary" onclick="submitCoupleDebt()">${ed ? 'Guardar cambios' : 'Añadir deuda'}</button><button class="btn" onclick="coupleDebtEdit=null;render()">Cancelar</button></div>
     </div>` : `<button class="add-toggle-btn" onclick="coupleDebtEdit='new';render()">+ Añadir deuda de ${pn}</button>`}
   </div>`;
+
+  html += renderCoupleHerExpenses();
 
   // Subir extractos
   html += `<div class="card">
@@ -495,7 +524,8 @@ function submitCoupleShared(){
   if(!name || !amount){ showToast('Pon el nombre y el monto.'); return; }
   const pct = Math.max(0, Math.min(100, parseMoney(g('cps-pct')) || 50));
   const cd = coupleData();
-  const item = { name, amount, myPct:pct, day: Math.max(1, Math.min(31, parseInt(g('cps-day'), 10) || 1)) };
+  const inMineEl = document.getElementById('cps-inmine');
+  const item = { name, amount, myPct:pct, day: Math.max(1, Math.min(31, parseInt(g('cps-day'), 10) || 1)), inMine: inMineEl ? inMineEl.checked : true };
   if(coupleSharedEdit && coupleSharedEdit !== 'new'){
     const i = cd.shared.findIndex(x => x.id === coupleSharedEdit);
     if(i > -1) cd.shared[i] = Object.assign({}, cd.shared[i], item);
@@ -518,7 +548,7 @@ function renderCoupleShared(){
     <div class="card-head"><div><p class="card-title">Gastos de la casa</p><p class="card-sub">Renta, servicios, mercado… y cuánto pone cada uno</p></div></div>
     ${list.length ? list.map((x,i) => `<div class="item-row ${i===0?'list-first':''}">
       <div class="item-main clickable" onclick="coupleSharedEdit='${x.id}';render()"><div class="item-name">${escapeAttr(x.name)}</div>
-        <div class="item-meta">Día ${x.day || 1} · tú ${fmtMoney((+x.amount||0) * (+x.myPct||0) / 100)} (${x.myPct}%) · ${pn} ${fmtMoney((+x.amount||0) * (100 - (+x.myPct||0)) / 100)}</div></div>
+        <div class="item-meta">Día ${x.day || 1} · tú ${fmtMoney((+x.amount||0) * (+x.myPct||0) / 100)} (${x.myPct}%) · ${pn} ${fmtMoney((+x.amount||0) * (100 - (+x.myPct||0)) / 100)}${x.inMine === false ? ' · <b>se suma aparte</b>' : ' · ya está en tus fijos'}</div></div>
       <div class="item-amounts"><span class="item-amount">${fmtMoney(+x.amount||0)}</span></div>
       ${confirmingDeleteId === x.id ? `<span class="del-confirm"><button class="item-del-yes" onclick="removeCoupleShared('${x.id}')">Sí, borrar</button><button class="item-del-no" onclick="cancelDelete()">Cancelar</button></span>`
         : `<button class="item-del" onclick="requestDelete('${x.id}')">×</button>`}
@@ -530,7 +560,8 @@ function renderCoupleShared(){
         <div class="field"><label>Día de pago</label><input type="number" inputmode="numeric" min="1" max="31" id="cps-day" value="${ed ? (ed.day || 1) : 1}"></div>
       </div>
       <div class="field"><label>¿Qué % pones tú?</label><input type="text" inputmode="decimal" id="cps-pct" value="${ed ? ed.myPct : 50}"></div>
-      <p class="item-meta">Si tu parte ya está en tus gastos fijos, no hace falta cambiar nada allá: esto es solo para repartir.</p>
+      <label style="display:flex;gap:10px;align-items:center;padding:4px 0 8px 0;"><input type="checkbox" id="cps-inmine" ${!ed || ed.inMine !== false ? 'checked' : ''} style="width:20px;height:20px;"><span>Ya está en mis gastos fijos <span class="item-meta" style="display:inline;">(así no se cuenta dos veces)</span></span></label>
+      <p class="item-meta">Desmárcalo si este gasto no está en tu pestaña Deudas y fijos: entonces sí se suma en Semanas y en el mes de los dos.</p>
       <div class="field-row"><button class="btn btn-primary" onclick="submitCoupleShared()">${ed ? 'Guardar cambios' : 'Añadir'}</button><button class="btn" onclick="coupleSharedEdit=null;render()">Cancelar</button></div>
     </div>` : `<button class="add-toggle-btn" onclick="coupleSharedEdit='new';render()">+ Añadir gasto compartido</button>`}
   </div>
@@ -550,5 +581,350 @@ function renderCoupleHomeCard(){
     <div class="card-head" style="margin-bottom:4px;"><div><p class="card-title" style="font-size:15px;">Nosotros · ${escapeAttr(myName())} y ${escapeAttr(partnerName())}</p>
       <p class="card-sub">Deuda de los dos ${fmtMoney(total)}</p></div><span class="chevron">›</span></div>
     <p class="item-meta" style="margin:0;">${s.stuck ? 'Con los pagos de hoy las deudas no bajan. Revisen el plan.' : `Libres de deudas en <b style="color:var(--good);">${fmtMonths(s.months)}</b> (${monthsToDate(s.months)})`}</p>
+    <p class="item-meta" style="margin:4px 0 0 0;">Entre los dos deben ganar <b>${fmtMoney(coupleWeekGoal().perWeek)}</b> por semana</p>
+  </div>`;
+}
+
+// =====================================================================
+//  CUÁNDO, CUÁNTO Y CADA CUÁNTO (pagos de los dos, gastos de ella)
+// =====================================================================
+const CP_FREQS = { week:'Cada semana', biweek:'Cada 2 semanas', month:'Cada mes' };
+function itemMonthly(x){
+  const a = +x.amount || 0;
+  return x.freq === 'week' ? a * 52 / 12 : x.freq === 'biweek' ? a * 26 / 12 : a;
+}
+function itemWeekly(x){ return itemMonthly(x) * 12 / 52; }
+function itemWhen(x){
+  if(x.freq === 'month') return `Día ${x.day || 1} de cada mes`;
+  if(x.freq === 'biweek') return x.anchor ? `Cada 2 semanas (próximo ${fmtShortDate(nextItemDate(x))})` : `Cada 2 semanas, los ${WEEKDAYS[x.weekday ?? 5]}`;
+  return `Cada ${WEEKDAYS[x.weekday ?? 5]}`;
+}
+// Fechas en que cae un pago o gasto entre s y e (s y e a medianoche).
+function itemDates(x, s, e){
+  const out = [];
+  if(!x) return out;
+  if(x.freq === 'month'){
+    for(let m = new Date(s.getFullYear(), s.getMonth(), 1); m <= e; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)){
+      const last = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+      const d = new Date(m.getFullYear(), m.getMonth(), Math.min(+x.day || 1, last));
+      if(d >= s && d <= e) out.push(d);
+    }
+    return out;
+  }
+  const step = x.freq === 'biweek' ? 14 : 7;
+  let first;
+  if(x.freq === 'biweek' && x.anchor){
+    const a = isoToDate(x.anchor);
+    const k = Math.ceil(Math.round((s - a) / 86400000) / 14);
+    first = addDays(a, k * 14);
+  } else {
+    const wd = x.weekday ?? 5;
+    first = addDays(s, (wd - s.getDay() + 7) % 7);
+  }
+  for(let d = first; d <= e; d = addDays(d, step)) if(d >= s) out.push(new Date(d));
+  return out;
+}
+function nextItemDate(x){
+  const t = new Date(); t.setHours(0,0,0,0);
+  const d = itemDates(x, t, addDays(t, 40))[0];
+  return d ? dayISO(d) : todayISO();
+}
+
+// ---------------------------------------------------------------- GASTOS DE ELLA
+let coupleExpEdit = null;   // id del gasto de ella que se edita ('new' = nuevo)
+function cpFreqFields(prefix, x){
+  const f = x && x.freq ? x.freq : 'month';
+  const wd = x && x.weekday != null ? x.weekday : 5;
+  return `<div class="field-row">
+      <div class="field"><label>¿Cada cuánto?</label><select id="${prefix}-freq" onchange="cpFreqToggle('${prefix}')">${Object.keys(CP_FREQS).map(k => `<option value="${k}" ${k===f?'selected':''}>${CP_FREQS[k]}</option>`).join('')}</select></div>
+      <div class="field" id="${prefix}-day-wrap" style="display:${f==='month'?'flex':'none'};"><label>Día del mes</label><input type="number" inputmode="numeric" min="1" max="31" id="${prefix}-day" value="${x && x.day ? x.day : 1}"></div>
+      <div class="field" id="${prefix}-wd-wrap" style="display:${f==='week'?'flex':'none'};"><label>Día de la semana</label><select id="${prefix}-wd">${WEEKDAYS.map((w,i) => `<option value="${i}" ${i===+wd?'selected':''}>${capFirst(w)}</option>`).join('')}</select></div>
+      <div class="field" id="${prefix}-anc-wrap" style="display:${f==='biweek'?'flex':'none'};"><label>Próxima fecha</label><input type="date" id="${prefix}-anc" value="${x && x.anchor ? x.anchor : todayISO()}"></div>
+    </div>`;
+}
+function cpFreqToggle(prefix){
+  const f = (document.getElementById(prefix + '-freq') || {}).value;
+  const show = (id, on) => { const el = document.getElementById(id); if(el) el.style.display = on ? 'flex' : 'none'; };
+  show(prefix + '-day-wrap', f === 'month'); show(prefix + '-wd-wrap', f === 'week'); show(prefix + '-anc-wrap', f === 'biweek');
+}
+function cpReadFreq(prefix){
+  const g = id => (document.getElementById(prefix + '-' + id) || {}).value || '';
+  const freq = CP_FREQS[g('freq')] ? g('freq') : 'month';
+  const anc = g('anc');
+  return { freq, day: Math.max(1, Math.min(31, parseInt(g('day'), 10) || 1)), weekday: parseInt(g('wd'), 10) || 0,
+           anchor: freq === 'biweek' ? (anc || todayISO()) : '', ...(freq === 'biweek' && anc ? { weekday: isoToDate(anc).getDay() } : {}) };
+}
+function submitCoupleExp(){
+  const name = ((document.getElementById('cpe-name') || {}).value || '').trim();
+  const amount = parseMoney((document.getElementById('cpe-amt') || {}).value);
+  if(!name || !amount){ showToast('Pon el nombre y el monto.'); return; }
+  const cd = coupleData();
+  const item = Object.assign({ name, amount }, cpReadFreq('cpe'));
+  if(coupleExpEdit && coupleExpEdit !== 'new'){
+    const i = cd.herExpenses.findIndex(x => x.id === coupleExpEdit);
+    if(i > -1) cd.herExpenses[i] = Object.assign({}, cd.herExpenses[i], item);
+  } else cd.herExpenses.push(Object.assign({ id:'pe' + Date.now() }, item));
+  coupleExpEdit = null; coupleSave(); render();
+}
+function removeCoupleExp(id){ const cd = coupleData(); cd.herExpenses = cd.herExpenses.filter(x => x.id !== id); confirmingDeleteId = null; coupleExpEdit = null; coupleSave(); render(); }
+function renderCoupleHerExpenses(){
+  const cd = coupleData();
+  const pn = escapeAttr(partnerName());
+  const list = cd.herExpenses || [];
+  const ed = coupleExpEdit && coupleExpEdit !== 'new' ? list.find(x => x.id === coupleExpEdit) : null;
+  const month = list.reduce((s,x) => s + itemMonthly(x), 0);
+  return `<div class="card">
+    <div class="card-head"><div><p class="card-title">Gastos de ${pn}</p><p class="card-sub">${fmtMoney(month)} al mes · ${fmtMoney(month * 12 / 52)} por semana</p></div></div>
+    ${list.length ? list.map((x,i) => `<div class="item-row ${i===0?'list-first':''}">
+      <div class="item-main clickable" onclick="coupleExpEdit='${x.id}';render()"><div class="item-name">${escapeAttr(x.name)}</div><div class="item-meta">${itemWhen(x)}</div></div>
+      <div class="item-amounts"><span class="item-amount">${fmtMoney(+x.amount||0)}</span><div class="item-weekly">${x.freq==='month' ? fmtMoney(itemWeekly(x))+'/sem' : fmtMoney(itemMonthly(x))+'/mes'}</div></div>
+      ${confirmingDeleteId === x.id ? `<span class="del-confirm"><button class="item-del-yes" onclick="removeCoupleExp('${x.id}')">Sí, borrar</button><button class="item-del-no" onclick="cancelDelete()">Cancelar</button></span>`
+        : `<button class="item-del" onclick="requestDelete('${x.id}')">×</button>`}
+    </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Anota lo que gasta cada semana o cada mes (transporte, comida del trabajo, cuidado personal…).</div>'}
+    ${coupleExpEdit ? `<div class="add-form">
+      <div class="field-row"><div class="field"><label>Nombre</label><input type="text" id="cpe-name" placeholder="Ej: Uber" value="${ed ? escapeAttr(ed.name) : ''}"></div>
+        <div class="field"><label>Monto</label><input type="text" inputmode="decimal" id="cpe-amt" placeholder="0.00" value="${ed ? ed.amount : ''}"></div></div>
+      ${cpFreqFields('cpe', ed)}
+      <div class="field-row"><button class="btn btn-primary" onclick="submitCoupleExp()">${ed ? 'Guardar cambios' : 'Añadir'}</button><button class="btn" onclick="coupleExpEdit=null;render()">Cancelar</button></div>
+    </div>` : `<button class="add-toggle-btn" onclick="coupleExpEdit='new';render()">+ Añadir gasto de ${pn}</button>`}
+  </div>`;
+}
+
+// =====================================================================
+//  SEMANA A SEMANA: lo que entra, lo que sale y lo que queda en la cuenta
+// =====================================================================
+let coupleWeekOpen = null;      // semana abierta (índice)
+let couplePayEdit = false;      // editando "cómo les pagan"
+function coupleCashStart(){
+  const cd = coupleData();
+  if(cd.cash && cd.cash.amount !== null && cd.cash.amount !== '' && cd.cash.date) return { amount:+cd.cash.amount || 0, date:cd.cash.date, set:true };
+  const st = data.settings || {};
+  return { amount:+st.currentBalance || 0, date: st.balanceDay || todayISO(), set:false };
+}
+// Todo lo que entra y sale entre ws y we (fechas a medianoche). Solo cuenta lo que viene después del saldo de hoy.
+function coupleWeekEvents(ws, we){
+  const cd = coupleData();
+  const cash = coupleCashStart();
+  const after = isoToDate(cash.date);
+  const ins = [], outs = [];
+  const add = (arr, d, name, amount, owner, kind) => { if(d > after && amount > 0.004) arr.push({ date:d, name, amount:Math.round(amount * 100) / 100, owner, kind }); };
+  [['me','yo'],['her','ella']].forEach(([k, owner]) => {
+    const p = cd.pay[k];
+    if(!((+p.amount || 0) > 0)) return;
+    itemDates(p, ws, we).forEach(d => add(ins, d, 'Pago de ' + (owner === 'yo' ? myName() : partnerName()), +p.amount, owner, 'pay'));
+  });
+  // Tus pagos: gastos fijos, cuotas, abonos semanales y pagos programados (lo que falta de cada uno).
+  const wEnd = new Date(we); wEnd.setHours(23,59,59,999);
+  // El saldo de hoy ya tiene descontado lo que se pagó hasta hoy, así que para los pagos que vienen solo cuenta
+  // lo que se pague después de hoy (o lo que marques con "Ya lo pagué").
+  const cut = addDays(after, 1);
+  const upToToday = {};
+  occurrencesInRange(ws, wEnd, cut).forEach(o => { upToToday[o.key] = o.paid || 0; });
+  occurrencesInRange(ws, wEnd).forEach(o => {
+    if(o.kind === 'debt'){ const dt = (data.debts || []).find(x => x.id === o.refId); if(!dt || (+dt.balance || 0) <= 0.004) return; }   // deuda ya pagada
+    if((data.paidMarks || {})[o.key]) return;
+    const paidLater = Math.max(0, (o.paid || 0) - (upToToday[o.key] || 0));
+    const d = new Date(o.date); d.setHours(0,0,0,0);
+    add(outs, d, o.name, Math.max(0, o.amount - paidLater), 'yo', o.kind);
+  });
+  (cd.herExpenses || []).forEach(x => itemDates(x, ws, we).forEach(d => add(outs, d, x.name, +x.amount || 0, 'ella', 'expense')));
+  (cd.debts || []).filter(x => (+x.balance || 0) > 0.004 && (+x.min || 0) > 0).forEach(x =>
+    itemDates({ freq:'month', day:x.day || 1 }, ws, we).forEach(d => add(outs, d, x.name, Math.min(+x.min, +x.balance), x.owner === 'ambos' ? 'ambos' : 'ella', 'debt')));
+  (cd.shared || []).filter(x => x.inMine === false).forEach(x =>
+    itemDates({ freq:'month', day:x.day || 1 }, ws, we).forEach(d => add(outs, d, x.name, +x.amount || 0, 'ambos', 'expense')));
+  if((+cd.daily || 0) > 0){
+    const dd = ws > after ? ws : addDays(after, 1);
+    if(dd <= we) add(outs, dd, 'Día a día (comida afuera, transporte, antojos…)', +cd.daily, 'ambos', 'daily');
+  }
+  ins.sort((a,b) => a.date - b.date); outs.sort((a,b) => a.date - b.date);
+  return { ins, outs };
+}
+function coupleWeeks(n){
+  const cash = coupleCashStart();
+  let bal = cash.amount;
+  const start = startOfUserWeek(new Date());
+  const weeks = [];
+  for(let i = 0; i < n; i++){
+    const ws = addDays(start, i * 7), we = addDays(ws, 6);
+    const ev = coupleWeekEvents(ws, we);
+    const tin = ev.ins.reduce((s,x) => s + x.amount, 0), tout = ev.outs.reduce((s,x) => s + x.amount, 0);
+    // Punto más bajo dentro de la semana (día a día), para avisar antes de que la cuenta quede en rojo.
+    let run = bal, low = bal;
+    const days = {};
+    ev.ins.forEach(x => { const k = dayISO(x.date); days[k] = (days[k] || 0) + x.amount; });
+    ev.outs.forEach(x => { const k = dayISO(x.date); days[k] = (days[k] || 0) - x.amount; });
+    Object.keys(days).sort().forEach(k => { run += days[k]; if(run < low) low = run; });
+    const startBal = bal;
+    bal = Math.round((bal + tin - tout) * 100) / 100;
+    weeks.push({ i, ws, we, ins:ev.ins, outs:ev.outs, tin, tout, start:startBal, end:bal, low });
+  }
+  return weeks;
+}
+function fmtRange(a, b){
+  const o = { day:'numeric', month:'short' };
+  return a.getMonth() === b.getMonth() ? `${a.getDate()} – ${b.toLocaleDateString('es-ES', o)}` : `${a.toLocaleDateString('es-ES', o)} – ${b.toLocaleDateString('es-ES', o)}`;
+}
+function coupleWeeklyIncome(){
+  const cd = coupleData();
+  const me = (+cd.pay.me.amount || 0) > 0 ? itemWeekly(cd.pay.me) : 0;
+  const her = (+cd.pay.her.amount || 0) > 0 ? itemWeekly(cd.pay.her) : 0;
+  return { me, her, total: me + her };
+}
+// Cuánto deben ganar por semana: el promedio de lo que sale en las próximas semanas (con un mes completo como mínimo).
+function coupleWeekGoal(){
+  const ws = coupleWeeks(Math.max(5, coupleData().weeks || 8));
+  const out = ws.reduce((s,w) => s + w.tout, 0) / ws.length;
+  const extraW = Math.max(0, coupleData().plan.extra || 0) * 12 / 52;
+  const low = ws.reduce((m,w) => w.low < m.low ? { low:w.low, w } : m, { low:Infinity, w:null });
+  return { perWeek: out, withPlan: out + extraW, extraW, thisWeek: ws[0] ? ws[0].tout : 0, weeks: ws, low };
+}
+function renderCoupleWeekGoalCard(){
+  const cd = coupleData();
+  const g = coupleWeekGoal();
+  const inc = coupleWeeklyIncome();
+  const diff = inc.total - g.perWeek;
+  return `<div class="card hero-card clickable" style="cursor:pointer;" onclick="setCoupleSeg('semanas')">
+    <p class="hero-label">Entre los dos deben ganar por semana</p>
+    <p class="hero-number">${fmtMoney(g.perWeek)}</p>
+    ${inc.total > 0 ? `<div class="hero-split"><span class="lbl">Hoy ganan unos ${fmtMoney(inc.total)}/sem</span>
+      <span class="val" style="color:${diff >= 0 ? 'var(--good)' : 'var(--warn)'};">${diff >= 0 ? 'sobran ' : 'faltan '}${fmtMoney(Math.abs(diff))}</span></div>`
+      : `<p class="hero-sub">Anota en Semanas cuánto les pagan para comparar.</p>`}
+    ${g.low.w && g.low.low < 0 ? `<p class="hero-sub" style="color:var(--warn);">Ojo: la semana del ${fmtRange(g.low.w.ws, g.low.w.we)} la cuenta quedaría en ${fmtMoney(g.low.low)}.</p>` : ''}
+    <span class="card-link" style="padding:8px 0 0 0;display:inline-block;">Ver semana a semana ›</span>
+  </div>`;
+}
+function setCoupleDaily(v){ coupleData().daily = Math.max(0, Math.round(parseMoney(v))); coupleSave(); render(); showToast('Día a día agregado a las semanas.'); }
+function setCoupleWeeksN(n){ coupleData().weeks = n; coupleSave(); render(); }
+function saveCouplePay(){
+  const cd = coupleData();
+  const g = id => (document.getElementById(id) || {}).value || '';
+  const cash = g('cpc-cash');
+  if(cash !== ''){ cd.cash = { amount: parseMoney(cash), date: todayISO() }; }
+  cd.daily = Math.max(0, parseMoney(g('cpc-daily')) || 0);
+  cd.pay.me = Object.assign({}, cd.pay.me, { amount: parseMoney(g('cpp-me-amt')) }, cpReadFreq('cpp-me'));
+  cd.pay.her = Object.assign({}, cd.pay.her, { amount: parseMoney(g('cpp-her-amt')) }, cpReadFreq('cpp-her'));
+  couplePayEdit = false; coupleSave(); render();
+  showToast('Listo. Las semanas se recalcularon.');
+}
+function renderCoupleWeeks(){
+  const cd = coupleData();
+  const pn = escapeAttr(partnerName()), mn = escapeAttr(myName());
+  const n = cd.weeks || 8;
+  const weeks = coupleWeeks(n);
+  const cash = coupleCashStart();
+  const inc = coupleWeeklyIncome();
+  const g = coupleWeekGoal();
+  const paySet = inc.total > 0;
+  let html = '';
+
+  // 1) La meta semanal
+  const diff = inc.total - g.perWeek;
+  html += `<div class="card hero-card">
+    <p class="hero-label">Para cubrir todo, entre los dos deben ganar</p>
+    <p class="hero-number">${fmtMoney(g.perWeek)}<span style="font-size:15px;font-weight:500;"> /semana</span></p>
+    <div class="mini-row"><span>Esta semana vence</span><b>${fmtMoney(g.thisWeek)}</b></div>
+    ${g.extraW > 0 ? `<div class="mini-row"><span>Con el extra del plan de deudas (${fmtMoney(cd.plan.extra)}/mes)</span><b>${fmtMoney(g.withPlan)}/sem</b></div>` : ''}
+    ${paySet ? `<div class="mini-row"><span>Ganan hoy (${mn} ${fmtMoney(inc.me)} + ${pn} ${fmtMoney(inc.her)})</span><b>${fmtMoney(inc.total)}/sem</b></div>
+      <div class="hero-split"><span class="lbl">${diff >= 0 ? 'Les sobra por semana' : 'Les falta por semana'}</span><span class="val" style="color:${diff >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(Math.abs(diff))}</span></div>
+      ${diff > 1 ? `<p class="hero-sub">Unos ${fmtMoney(diff * 52 / 12)} al mes que pueden ir a las deudas.</p>` : ''}` : `<p class="hero-sub">Anota abajo cuánto le pagan a cada uno para ver si alcanza.</p>`}
+    <p class="hero-sub">Es el promedio de lo que vence en las próximas ${Math.max(5, n)} semanas: gastos fijos, cuotas y pagos programados de los dos.</p>
+  </div>`;
+
+  // 2) Cómo les pagan y saldo de hoy
+  const me = cd.pay.me, her = cd.pay.her;
+  html += `<div class="card">
+    <div class="card-head"><div><p class="card-title">Cómo les pagan y cuánto hay hoy</p>
+      <p class="card-sub">Saldo ${fmtMoney(cash.amount)} ${cash.set ? 'al ' + fmtShortDate(cash.date) : '(el de tu app)'}</p></div>
+      <button class="card-link" onclick="couplePayEdit=!couplePayEdit;render()">${couplePayEdit ? 'Cerrar' : 'Cambiar'}</button></div>
+    ${couplePayEdit ? `<div class="add-form" style="margin-top:0;">
+      <div class="field"><label>¿Cuánto tienen hoy en la cuenta?</label><input type="text" inputmode="decimal" id="cpc-cash" value="${cash.set ? cash.amount : ''}" placeholder="${cash.amount}"></div>
+      <p class="sub-head" style="margin:10px 0 6px 0;">Pago de ${mn}</p>
+      <div class="field"><label>Monto de cada pago</label><input type="text" inputmode="decimal" id="cpp-me-amt" value="${me.amount || ''}" placeholder="0.00"></div>
+      ${cpFreqFields('cpp-me', me)}
+      <p class="sub-head" style="margin:10px 0 6px 0;">Pago de ${pn}</p>
+      <div class="field"><label>Monto de cada pago</label><input type="text" inputmode="decimal" id="cpp-her-amt" value="${her.amount || ''}" placeholder="0.00"></div>
+      ${cpFreqFields('cpp-her', her)}
+      <p class="sub-head" style="margin:10px 0 6px 0;">Día a día de los dos</p>
+      <div class="field"><label>Cuánto se va por semana en comida afuera, transporte, antojos…</label><input type="text" inputmode="decimal" id="cpc-daily" value="${cd.daily || ''}" placeholder="0.00"></div>
+      <p class="item-meta">Si un pago varía (horas extra, propinas, tatuajes), pon el que llega normalmente. Lo de más es ganancia.</p>
+      <button class="btn btn-solid btn-block" onclick="saveCouplePay()">Guardar y recalcular</button>
+    </div>` : `
+      <div class="mini-row"><span>${mn}</span><b>${me.amount ? fmtMoney(me.amount) + ' · ' + itemWhen(me) : 'Sin anotar'}</b></div>
+      <div class="mini-row"><span>${pn}</span><b>${her.amount ? fmtMoney(her.amount) + ' · ' + itemWhen(her) : 'Sin anotar'}</b></div>
+      <div class="mini-row"><span>Día a día</span><b>${(+cd.daily||0) > 0 ? fmtMoney(cd.daily) + ' por semana' : 'Sin anotar'}</b></div>`}
+  </div>`;
+
+  // 3) Semana a semana
+  const low = weeks.reduce((m,w) => w.low < m.low ? { low:w.low, w } : m, { low:Infinity, w:null });
+  html += `<div class="card">
+    <div class="card-head"><div><p class="card-title">Semana a semana</p><p class="card-sub">Toca una semana para ver cada pago</p></div></div>
+    <div class="q-cats" style="margin-bottom:8px;">${[4,8,12,26].map(v => `<button class="chip ${n===v?'active':''}" onclick="setCoupleWeeksN(${v})">${v} semanas</button>`).join('')}</div>
+    ${low.w && low.low < 0 ? `<div class="error-box" style="margin:0 0 10px 0;">La semana del ${fmtRange(low.w.ws, low.w.we)} la cuenta bajaría a ${fmtMoney(low.low)}. Guarden de las semanas anteriores o muevan un pago flexible.</div>`
+      : weeks.length ? `<p class="item-meta note-good" style="margin:0 0 10px 0;">La cuenta no queda en rojo ninguna semana. El punto más bajo: ${fmtMoney(low.low)}.</p>` : ''}
+    ${weeks.map(w => {
+      const open = coupleWeekOpen === w.i;
+      const col = w.end < 0 ? 'var(--warn)' : 'var(--good)';
+      const line = x => `<div class="mini-row" style="font-size:13px;"><span><i class="own-dot" style="background:${ownerColor(x.owner)};"></i>${capFirst(x.date.toLocaleDateString('es-ES', { weekday:'short', day:'numeric' }))} · ${escapeAttr(x.name)}</span><b ${x.kind==='pay'?'style="color:var(--good);"':''}>${x.kind==='pay'?'+':'−'}${fmtMoney(x.amount)}</b></div>`;
+      return `<div class="cw-row ${w.i===0?'list-first':''}" onclick="coupleWeekOpen=${open ? 'null' : w.i};render()" style="padding:10px 0;border-top:${w.i===0?'none':'1px solid var(--line)'};cursor:pointer;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+          <span class="item-name" style="font-weight:600;">${w.i === 0 ? 'Esta semana' : fmtRange(w.ws, w.we)}</span>
+          <span class="item-amount" style="color:${col};font-weight:600;">Queda ${fmtMoney(w.end)}</span>
+        </div>
+        <div class="item-meta" style="display:flex;justify-content:space-between;gap:8px;margin-top:2px;">
+          <span>Entra <b style="color:var(--good);">${fmtMoney(w.tin)}</b> · Sale <b>${fmtMoney(w.tout)}</b></span>
+          <span>${open ? '▲' : '▼'}</span>
+        </div>
+        ${w.low < 0 && w.end >= 0 ? `<div class="item-meta" style="color:var(--warn);">A mitad de semana baja a ${fmtMoney(w.low)}: el pago llega después de un cobro.</div>` : ''}
+        ${open ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface-raised);">
+          <div class="mini-row" style="font-size:13px;"><span>Empiezan con</span><b>${fmtMoney(w.start)}</b></div>
+          ${w.ins.map(line).join('')}${w.outs.map(line).join('')}
+          ${!w.ins.length && !w.outs.length ? '<p class="item-meta" style="margin:0;">Nada esta semana.</p>' : ''}
+          <div class="mini-row" style="font-size:13px;"><span>Para cubrir esta semana necesitan</span><b>${fmtMoney(w.tout)}</b></div>
+        </div>` : ''}
+      </div>`;
+    }).join('')}
+    <p class="item-meta" style="margin-top:10px;"><i class="own-dot" style="background:${ownerColor('yo')};"></i>${mn} <i class="own-dot" style="background:${ownerColor('ella')};margin-left:10px;"></i>${pn} <i class="own-dot" style="background:${ownerColor('ambos')};margin-left:10px;"></i>Los dos · Lo que ya se pagó no aparece.</p>
+  </div>`;
+
+  // 4) Por mes
+  const months = {};
+  weeks.forEach(w => {
+    w.ins.forEach(x => { const k = x.date.getFullYear() + '-' + String(x.date.getMonth()+1).padStart(2,'0'); (months[k] = months[k] || { in:0, out:0 }).in += x.amount; });
+    w.outs.forEach(x => { const k = x.date.getFullYear() + '-' + String(x.date.getMonth()+1).padStart(2,'0'); (months[k] = months[k] || { in:0, out:0 }).out += x.amount; });
+  });
+  const mk = Object.keys(months).sort();
+  if(mk.length){
+    let runM = cash.amount;
+    html += `<div class="card"><div class="card-head"><div><p class="card-title">Por mes</p><p class="card-sub">Lo que falta de cada mes dentro de estas semanas, empezando con ${fmtMoney(cash.amount)} de hoy</p></div></div>
+      ${mk.map((k,i) => { const m = months[k]; const r = m.in - m.out; runM += r; const d = isoToDate(k + '-01');
+        return `<div class="item-row ${i===0?'list-first':''}"><div class="item-main"><div class="item-name">${capFirst(d.toLocaleDateString('es-ES', { month:'long', year:'numeric' }))}</div>
+          <div class="item-meta">Entra ${fmtMoney(m.in)} · Sale ${fmtMoney(m.out)} · ${r >= 0 ? 'sobran' : 'faltan'} ${fmtMoney(Math.abs(r))}</div></div>
+          <div class="item-amounts"><span class="item-amount" style="color:${runM >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(runM)}</span><div class="item-weekly">al final</div></div></div>`; }).join('')}
+      <p class="item-meta" style="margin-top:8px;">Los meses con un pago de más (5 viernes, o 3 pagos cada 2 semanas) son los buenos para abonarle extra a las deudas.</p>
+    </div>`;
+  }
+
+  html += renderCoupleBasics();
+  return html;
+}
+
+// ---------------------------------------------------------------- CONCEPTOS BÁSICOS
+let coupleBasicsOpen = false;
+function renderCoupleBasics(){
+  const items = [
+    ['Entra', 'Los pagos de los dos que llegan esa semana.'],
+    ['Sale', 'Todo lo que vence esa semana: renta, carro, servicios, gastos de cada uno y las cuotas de las deudas.'],
+    ['Queda', 'Lo que habría en la cuenta al final de la semana, empezando con el saldo de hoy.'],
+    ['Deben ganar por semana', 'El promedio de lo que sale. Si ganan eso, cubren todo sin quedar en rojo.'],
+    ['Pago mínimo', 'Lo menos que hay que pagarle a una deuda cada mes para estar al día.'],
+    ['Extra', 'Lo que les sobra después de todo. Va a la deuda que toca según el plan.'],
+    ['Avalancha', 'Primero se paga la deuda con más interés. Es la que ahorra más plata.'],
+    ['Bola de nieve', 'Primero la deuda más pequeña. Se ven deudas terminadas más rápido.'],
+    ['Flexible', 'Un pago que se puede mover o bajar una semana apretada (ej. un préstamo familiar sin interés).'],
+    ['Interés', 'Lo que cobra una deuda por año. 28% significa que por cada $100 que deben pagan unos $28 al año.']
+  ];
+  return `<div class="card">
+    <div class="card-head clickable" style="cursor:pointer;" onclick="coupleBasicsOpen=!coupleBasicsOpen;render()"><div><p class="card-title">Conceptos básicos</p><p class="card-sub">Qué significa cada cosa</p></div><span class="chevron">${coupleBasicsOpen ? '▲' : '▼'}</span></div>
+    ${coupleBasicsOpen ? items.map(([t,d],i) => `<div class="item-row ${i===0?'list-first':''}"><div class="item-main"><div class="item-name">${t}</div><div class="item-meta">${d}</div></div></div>`).join('') : ''}
   </div>`;
 }
