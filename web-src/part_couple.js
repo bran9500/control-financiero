@@ -72,40 +72,7 @@ function myDebtMin(d){
 function ownerLabel(o){ return o === 'yo' ? myName() : o === 'ambos' ? 'Los dos' : partnerName(); }
 function ownerColor(o){ return o === 'yo' ? 'var(--s1)' : o === 'ambos' ? 'var(--s3)' : 'var(--s2)'; }
 
-// Simula mes a mes: se paga el mínimo de cada deuda y todo lo demás va a la deuda de turno.
-// Cuando una deuda se termina, su mínimo pasa a la siguiente (por eso cada vez se paga más rápido).
-// method: 'avalanche' (mayor interés primero) | 'snowball' (menor saldo primero) | 'minimos' (solo mínimos, sin pasar lo que sobra)
-function simulateDebts(list, extra, method){
-  const ds = list.map(d => ({ id:d.id, name:d.name, owner:d.owner, bal:d.balance, rate:d.rate, min:d.min, paidOff:null, interest:0, startBal:d.balance }));
-  const budget = ds.reduce((s,d) => s + d.min, 0) + (method === 'minimos' ? 0 : Math.max(0, extra));
-  const order = ds.slice().sort((a,b) => method === 'snowball'
-    ? (a.bal - b.bal) || (b.rate - a.rate)
-    : (b.rate - a.rate) || (a.bal - b.bal));
-  let month = 0, totalInterest = 0, firstMonth = null;
-  const MAX = 600;
-  while(ds.some(d => d.bal > 0.005) && month < MAX){
-    month++;
-    ds.forEach(d => { if(d.bal > 0.005){ const i = d.bal * (d.rate / 100) / 12; d.bal += i; d.interest += i; totalInterest += i; } });
-    let left = budget;
-    const pays = {};
-    // 1) mínimos
-    ds.forEach(d => { if(d.bal > 0.005){ const p = Math.min(d.min, d.bal, left); d.bal -= p; left -= p; pays[d.id] = (pays[d.id]||0) + p; } });
-    // 2) lo que sobra, a la deuda de turno (y si se termina, a la siguiente)
-    if(method !== 'minimos'){
-      for(const d of order){
-        if(left <= 0.005) break;
-        if(d.bal > 0.005){ const p = Math.min(d.bal, left); d.bal -= p; left -= p; pays[d.id] = (pays[d.id]||0) + p; }
-      }
-    }
-    if(month === 1) firstMonth = pays;
-    ds.forEach(d => { if(d.bal <= 0.005 && d.paidOff === null){ d.bal = 0; d.paidOff = month; } });
-    // Si en 24 meses no baja nada (los pagos no cubren el interés), no se termina nunca.
-    if(month === 24 && ds.every(d => d.bal >= d.startBal - 0.01 && d.paidOff === null)) break;
-  }
-  const done = ds.every(d => d.paidOff !== null);
-  return { months: done ? month : null, totalInterest, budget, debts: ds, firstMonth: firstMonth || {}, stuck: !done,
-           order: order.map(d => d.id) };
-}
+// simulateDebts está en part_plan.js
 function monthsToDate(m){
   const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + m);
   return capFirst(d.toLocaleDateString('es-ES', { month:'long', year:'numeric' }));
@@ -184,7 +151,7 @@ function renderCoupleSummary(){
   const all = n.debts;
   const sumOwner = o => all.filter(d => d.owner === o).reduce((s,d) => s + d.balance, 0);
   const total = all.reduce((s,d) => s + d.balance, 0);
-  const sim = all.length ? simulateDebts(all, Math.max(0, cd.plan.extra || 0), cd.plan.method === 'snowball' ? 'snowball' : 'avalanche') : null;
+  const sim = all.length ? planCurrent().sim : null;
   html += `<div class="card hero-card">
     <p class="hero-label">Deuda de los dos</p>
     <p class="hero-number warn">${fmtMoney(total)}</p>
@@ -194,7 +161,7 @@ function renderCoupleSummary(){
       <span class="lbl">${sim.stuck ? 'Con lo que pagan hoy, las deudas no bajan' : 'Libres de deudas en'}</span>
       <span class="val" style="color:${sim.stuck ? 'var(--warn)' : 'var(--good)'};">${sim.stuck ? '—' : fmtMonths(sim.months)}</span>
     </div>
-    ${!sim.stuck ? `<p class="hero-sub">Para ${monthsToDate(sim.months)}, pagando ${fmtMoney(sim.budget)} al mes con el plan ${cd.plan.method === 'snowball' ? 'bola de nieve' : 'avalancha'}.</p>` : ''}
+    ${!sim.stuck ? `<p class="hero-sub">Para ${monthsToDate(sim.months)}, pagando ${fmtMoney(sim.budget)} al mes con el plan ${planMethodLabel()}.</p>` : ''}
     <button class="card-link" style="padding:8px 0 0 0;" onclick="setCoupleSeg('plan')">Ver el plan paso a paso ›</button>` : `<p class="hero-sub">No hay deudas con saldo. Agrega las tuyas en Deudas y las de ${escapeAttr(partnerName())} en su pestaña.</p>`}
   </div>`;
 
@@ -209,7 +176,7 @@ function renderCoupleSummary(){
         <div class="item-amounts"><button class="btn" style="padding:7px 11px;font-size:12px;" onclick="goCouplePay()">Anotar</button></div></div>`}
       ${row(n.free >= 0 ? 'Les sobra al mes' : 'Les falta al mes', fmtMoney(Math.abs(n.free)), n.free >= 0 ? 'var(--good)' : 'var(--warn)', n.free > 0 ? 'Eso es lo que podrían poner de más a las deudas.' : '', true)}
     </div>
-    ${n.free > 1 && Math.abs((cd.plan.extra || 0) - Math.floor(n.free)) > 1 ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setPlanExtra(${Math.floor(n.free)});setCoupleSeg('plan')">Usar ${fmtMoney(Math.floor(n.free))} extra en el plan</button>` : ''}
+    ${n.free > 1 && Math.abs((cd.plan.extra || 0) - Math.floor(n.free)) > 1 ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setPlanExtra(${Math.floor(n.free)});setPlanMode('extra');setCoupleSeg('plan')">Usar ${fmtMoney(Math.floor(n.free))} extra en el plan</button>` : ''}
     <p class="item-meta" style="margin-top:10px;">Sale de lo mismo que la pestaña Semanas, así que los números cuadran. Tus datos se quedan en tu app y los de ${escapeAttr(partnerName())} en su pestaña; nada se mezcla.</p>
   </div>`;
 
@@ -233,97 +200,11 @@ function saveCoupleName(){
 }
 
 // ---------------------------------------------------------------- PLAN DE DEUDAS
-function setPlanExtra(v){ const cd = coupleData(); cd.plan.extra = Math.max(0, Math.round(parseMoney(v))); coupleSave(); render(); }
+function setPlanExtra(v){ const cd = coupleData(); cd.plan.extra = Math.max(0, Math.round(parseMoney(v))); cd.plan.mode = 'extra'; coupleSave(); render(); }
 function setPlanMethod(m){ const cd = coupleData(); cd.plan.method = m; coupleSave(); render(); }
 function toggleExcludeMine(id){ const cd = coupleData(); if(cd.excludeMine[id]) delete cd.excludeMine[id]; else cd.excludeMine[id] = true; coupleSave(); render(); }
 
-function renderCouplePlan(){
-  const cd = coupleData();
-  const allDebts = coupleDebts();
-  const debts = allDebts.filter(d => !d.excluded);
-  const extra = Math.max(0, cd.plan.extra || 0);
-  if(!allDebts.length){
-    return `<div class="card"><p class="empty-chart">No hay deudas con saldo todavía. Agrega las tuyas en <b>Deudas</b> y las de ${escapeAttr(partnerName())} en su pestaña.</p>
-      <div class="btn-row" style="margin-top:10px;"><button class="btn" style="flex:1;" onclick="setTab('debts')">Mis deudas</button><button class="btn" style="flex:1;" onclick="setCoupleSeg('ella')">Deudas de ${escapeAttr(partnerName())}</button></div></div>`;
-  }
-  const av = simulateDebts(debts, extra, 'avalanche');
-  const sn = simulateDebts(debts, extra, 'snowball');
-  const mn = simulateDebts(debts, 0, 'minimos');
-  const method = cd.plan.method === 'snowball' ? 'snowball' : 'avalanche';
-  const sel = method === 'snowball' ? sn : av;
-  const n = coupleNumbers();
-  const noRate = debts.filter(d => !d.rate).length;
-  const noMin = debts.filter(d => !d.min).length;
-
-  let html = `<div class="card">
-    <div class="card-head"><div><p class="card-title">¿Cuánto extra pueden poner al mes?</p><p class="card-sub">Además de los mínimos (${fmtMoney(av.budget - extra)} al mes)</p></div></div>
-    <div class="field-row"><input type="text" inputmode="decimal" id="plan-extra" value="${extra}" onchange="setPlanExtra(this.value)" style="font-family:var(--mono);font-size:18px;">
-      <button class="btn btn-primary" onclick="setPlanExtra(document.getElementById('plan-extra').value)">Calcular</button></div>
-    <div class="q-cats" style="margin-top:8px;">${[0,50,100,200,300,500].map(v => `<button class="chip ${extra===v?'active':''}" onclick="setPlanExtra(${v})">+${fmtMoney(v).replace(/\.00$/,'')}</button>`).join('')}
-      ${n.free > 1 ? `<button class="chip ${extra===Math.floor(n.free)?'active':''}" onclick="setPlanExtra(${Math.floor(n.free)})">Lo que les sobra (${fmtMoney(Math.floor(n.free)).replace(/\.00$/,'')})</button>` : ''}</div>
-  </div>`;
-
-  const box = (key, title, s, tag) => `<button class="plan-box ${method===key?'on':''}" onclick="setPlanMethod('${key}')">
-      <span class="pb-tag">${tag}</span>
-      <span class="pb-title">${title}</span>
-      <span class="pb-big">${s.stuck ? 'Nunca' : fmtMonths(s.months)}</span>
-      <span class="pb-sub">${s.stuck ? 'Los pagos no cubren el interés' : monthsToDate(s.months)}</span>
-      <span class="pb-sub">Intereses: <b>${fmtMoney(s.totalInterest)}</b></span>
-    </button>`;
-  html += `<div class="plan-grid">
-    ${box('avalanche', 'Avalancha', av, 'Primero la de más interés')}
-    ${box('snowball', 'Bola de nieve', sn, 'Primero la más pequeña')}
-  </div>`;
-  const saved = !mn.stuck && !av.stuck ? mn.totalInterest - av.totalInterest : null;
-  html += `<div class="card">
-    ${av.stuck ? `<div class="error-box" style="margin-top:0;">Con ${fmtMoney(av.budget)} al mes no alcanza ni para el interés. Suban el extra o revisen los mínimos.</div>` : ''}
-    ${!av.stuck ? `<p class="item-meta" style="margin:0;">${mn.stuck ? 'Pagando solo los mínimos, las deudas <b>no se terminarían nunca</b>.' : `Pagando solo los mínimos tardarían <b>${fmtMonths(mn.months)}</b> y pagarían <b>${fmtMoney(mn.totalInterest)}</b> de intereses.`}
-      ${saved !== null && saved > 1 ? ` Con la avalancha se ahorran <b style="color:var(--good);">${fmtMoney(saved)}</b> y terminan ${fmtMonths(mn.months - av.months)} antes.` : ''}
-      ${Math.abs(sn.totalInterest - av.totalInterest) > 1 && !sn.stuck ? ` La bola de nieve cuesta ${fmtMoney(sn.totalInterest - av.totalInterest)} más en intereses, pero se ven deudas terminadas más rápido (motiva).` : ''}</p>` : ''}
-    ${noRate ? `<p class="item-meta" style="margin:8px 0 0 0;color:var(--warn);">${noRate} deuda${noRate===1?'':'s'} sin interés anotado: si tienen interés, pónselo para que el orden sea el correcto.</p>` : ''}
-    ${noMin ? `<p class="item-meta" style="margin:8px 0 0 0;">${noMin} deuda${noMin===1?'':'s'} sin pago mínimo: solo reciben plata cuando les llega el turno.</p>` : ''}
-  </div>`;
-
-  if(!sel.stuck){
-    html += `<div class="card">
-      <div class="card-head"><div><p class="card-title">Este mes</p><p class="card-sub">Cuánto ponerle a cada deuda (${fmtMoney(sel.budget)} en total)</p></div></div>
-      ${sel.order.map((id, i) => {
-        const d = sel.debts.find(x => x.id === id); const src = debts.find(x => x.id === id);
-        const pay = sel.firstMonth[id] || 0;
-        const isTarget = pay > (src.min + 0.01);
-        return `<div class="item-row ${i===0?'list-first':''}">
-          <div class="item-main"><div class="item-name">${escapeAttr(d.name)} ${isTarget ? '<span class="tag-good">← aquí va el extra</span>' : ''}</div>
-            <div class="item-meta"><i class="own-dot" style="background:${ownerColor(d.owner)};"></i>${escapeAttr(ownerLabel(d.owner))} · debe ${fmtMoney(src.balance)}${src.rate ? ' · ' + src.rate + '%' : ''} · mínimo ${fmtMoney(src.min)}</div></div>
-          <div class="item-amounts"><span class="item-amount">${fmtMoney(pay)}</span></div>
-        </div>`;
-      }).join('')}
-    </div>`;
-
-    html += `<div class="card">
-      <div class="card-head"><div><p class="card-title">Orden y fecha en que se termina cada una</p><p class="card-sub">Cuando una se acaba, su pago pasa a la siguiente</p></div></div>
-      ${sel.debts.slice().sort((a,b) => a.paidOff - b.paidOff).map((d, i) => {
-        const pct = sel.months ? Math.max(4, d.paidOff / sel.months * 100) : 0;
-        return `<div class="plan-step ${i===0?'list-first':''}">
-          <div class="ps-head"><span class="ps-n">${i+1}</span><span class="ps-name">${escapeAttr(d.name)}</span><span class="ps-when">${monthsToDate(d.paidOff)}</span></div>
-          <div class="ps-bar"><span style="width:${pct.toFixed(1)}%;background:${ownerColor(d.owner)};"></span></div>
-          <div class="item-meta">${escapeAttr(ownerLabel(d.owner))} · ${fmtMoney(d.startBal)} · en ${fmtMonths(d.paidOff)} · intereses ${fmtMoney(d.interest)}</div>
-        </div>`;
-      }).join('')}
-      <p class="item-meta" style="margin-top:10px;">Es una proyección: supone que cada mes pagan lo mismo y que el interés es anual sobre el saldo. Se recalcula sola cuando los pagos del banco restan de las deudas.</p>
-    </div>`;
-  }
-
-  const mine = allDebts.filter(d => d.owner === 'yo');
-  if(mine.length){
-    html += `<div class="card">
-      <div class="card-head"><div><p class="card-title">Tus deudas en el plan</p><p class="card-sub">Quita las que no quieras incluir (no se borran de tu app)</p></div></div>
-      ${mine.map((d,i) => `<label class="check-row ${i===0?'list-first':''}" style="display:flex;gap:10px;align-items:center;padding:8px 0;">
-        <input type="checkbox" ${d.excluded?'':'checked'} onchange="toggleExcludeMine('${d.srcId}')" style="width:20px;height:20px;">
-        <span style="flex:1;">${escapeAttr(d.name)} <span class="item-meta" style="display:inline;">· ${fmtMoney(d.balance)}</span></span></label>`).join('')}
-    </div>`;
-  }
-  return html;
-}
+// renderCouplePlan está en part_plan.js
 
 // ---------------------------------------------------------------- SU PESTAÑA (datos de ella)
 const COUPLE_CATS = { income:{label:'Ingreso', dir:'in'}, gasto:{label:'Gasto', dir:'out'}, fixed:{label:'Gasto fijo', dir:'out'},
@@ -580,7 +461,7 @@ function renderCoupleHomeCard(){
   if(!cd.partnerName) return '';
   const debts = coupleDebts().filter(d => !d.excluded);
   if(!debts.length) return '';
-  const s = simulateDebts(debts, Math.max(0, cd.plan.extra || 0), cd.plan.method === 'snowball' ? 'snowball' : 'avalanche');
+  const s = planCurrent().sim;
   const total = debts.reduce((a,d) => a + d.balance, 0);
   return `<div class="card clickable" style="cursor:pointer;" onclick="openCouple('resumen')">
     <div class="card-head" style="margin-bottom:4px;"><div><p class="card-title" style="font-size:15px;">Nosotros · ${escapeAttr(myName())} y ${escapeAttr(partnerName())}</p>
@@ -782,7 +663,7 @@ function coupleWeeklyIncome(){
 function coupleWeekGoal(){
   const ws = coupleWeeks(Math.max(5, coupleData().weeks || 8));
   const out = ws.reduce((s,w) => s + w.tout, 0) / ws.length;
-  const extraW = Math.max(0, coupleData().plan.extra || 0) * 12 / 52;
+  const extraW = Math.max(0, planCurrent().extra || 0) * 12 / 52;
   const low = ws.reduce((m,w) => w.low < m.low ? { low:w.low, w } : m, { low:Infinity, w:null });
   return { perWeek: out, withPlan: out + extraW, extraW, thisWeek: ws[0] ? ws[0].tout : 0, weeks: ws, low };
 }
@@ -831,7 +712,7 @@ function renderCoupleWeeks(){
     <p class="hero-label">Para cubrir todo, entre los dos deben ganar</p>
     <p class="hero-number">${fmtMoney(g.perWeek)}<span style="font-size:15px;font-weight:500;"> /semana</span></p>
     <div class="mini-row"><span>Esta semana vence</span><b>${fmtMoney(g.thisWeek)}</b></div>
-    ${g.extraW > 0 ? `<div class="mini-row"><span>Con el extra del plan de deudas (${fmtMoney(cd.plan.extra)}/mes)</span><b>${fmtMoney(g.withPlan)}/sem</b></div>` : ''}
+    ${g.extraW > 0 ? `<div class="mini-row"><span>Con el extra del plan de deudas (${fmtMoney(planCurrent().extra)}/mes)</span><b>${fmtMoney(g.withPlan)}/sem</b></div>` : ''}
     ${paySet ? `<div class="mini-row"><span>Ganan hoy (${mn} ${fmtMoney(inc.me)} + ${pn} ${fmtMoney(inc.her)})</span><b>${fmtMoney(inc.total)}/sem</b></div>
       <div class="hero-split"><span class="lbl">${diff >= 0 ? 'Les sobra por semana' : 'Les falta por semana'}</span><span class="val" style="color:${diff >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(Math.abs(diff))}</span></div>
       ${diff > 1 ? `<p class="hero-sub">Unos ${fmtMoney(diff * 52 / 12)} al mes que pueden ir a las deudas.</p>` : ''}` : `<p class="hero-sub">Anota abajo cuánto le pagan a cada uno para ver si alcanza.</p>`}
@@ -1126,10 +1007,12 @@ function renderCHome(c){
   const q = renderQuestionsCard();
   if(q) html += `<button class="pick" style="margin-bottom:12px;border-color:var(--accent);" onclick="setTab('cmov')"><span><b>Hay movimientos por revisar</b><br><span class="item-meta" style="margin:0;">Ponles categoría para que las cuentas den bien</span></span><span class="chevron">›</span></button>`;
 
+  html += renderPlanHomeCard();
+
   // 4) Saldo y deudas
   const debts = coupleDebts().filter(d => !d.excluded);
   const total = debts.reduce((s,d) => s + d.balance, 0);
-  const sim = debts.length ? simulateDebts(debts, Math.max(0, cd.plan.extra || 0), cd.plan.method === 'snowball' ? 'snowball' : 'avalanche') : null;
+  const sim = debts.length ? planCurrent().sim : null;
   html += `<div class="mini-grid">
     <div class="mini"><p class="mini-label">Saldo de hoy</p>
       <input class="mini-input" type="text" inputmode="decimal" value="${cash.amount}" onchange="setCoupleCash(this.value)">
@@ -1169,7 +1052,7 @@ function renderCMov(){
 function renderCMoreTop(){
   let html = renderAppsBar();
   const pick = (fn, t, sub) => `<button class="pick" style="margin-bottom:10px;" onclick="${fn}"><span><b>${t}</b><br><span class="item-meta" style="margin:0;">${sub}</span></span><span class="chevron">›</span></button>`;
-  html += pick("cGo('plan')", 'Plan de deudas', 'Avalancha o bola de nieve: en qué orden pagar y cuándo quedan libres');
+  html += pick("cGo('plan')", 'Plan de deudas', 'Cuánto abonar al mes y a la semana, en qué orden, y anotar abonos');
   html += pick("cGo('compartidos')", 'Gastos de la casa', 'Qué pone cada uno');
   html += pick("cGo('resumen')", 'El mes de los dos', 'Lo que entra, lo que vence y lo que sobra en un mes');
   html += pick("setTab('home')", 'Mi semana (detalle)', 'La vista anterior con todo: metas, gráficas, historial');

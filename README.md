@@ -166,3 +166,10 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - Con la parte en pareja configurada, la app queda en 4 pestañas: **Inicio** (esta semana: si alcanza, lo que vence con "Ya lo pagué", saldo y deuda de los dos), **Semanas**, **Personas** (tú y tu pareja con la misma vista: pago, presupuesto, deudas y gastos) y **Movimientos** (subir extractos/capturas de los dos, revisar y la lista de los dos), más **Más** (apps, plan de deudas, gastos de la casa, el mes de los dos, tu semana en detalle).
 - "¿Quién es quién?": si los dos nombres son iguales o falta el tuyo, la app pide los nombres para no confundir las pestañas.
 - "Atrás" vuelve a la pestaña de donde vienes. Se puede volver a la vista anterior desde Más.
+
+### 3.53 — Plan para salir de deudas
+- **Salir en una fecha**: eliges en cuántos meses (6, 8, 10, 12…) y la app calcula el abono extra al mes y a la semana, además de los mínimos que ya pagan. Compara con lo que les sobra hoy (si alcanza o cuánto falta).
+- **Nuestro orden**: además de avalancha y bola de nieve, ustedes ordenan las deudas con ↑ ↓ y el extra va a la primera.
+- **Mes a mes**: cuánto va a cada deuda (mínimo o extra), cuál se termina y cuánto queda.
+- **Registrar abono**: eliges la deuda, se resta del saldo y el plan se recalcula solo (con deshacer). Tarjeta "Abono a deudas" en Inicio con lo de esta semana.
+- Botón para cargar lo cuadrado el 5 de diciembre (tarjeta de Mari $1,000, renta $1,200, mercado $500, gasolina $50 cada 2 semanas, presupuesto de Mari $600/mes, orden de pago y meta de 8 meses).
