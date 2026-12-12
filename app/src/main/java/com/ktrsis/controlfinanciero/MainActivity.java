@@ -144,6 +144,34 @@ public class MainActivity extends Activity {
     private class Bridge {
         /** Abre una de las subaplicaciones: "rotador", "bot", "notas" o "ingles". */
         @JavascriptInterface
+        public void aiPost(String id, String key, String body) {
+            // Pregunta a Claude (API de Anthropic) en segundo plano y devuelve la respuesta a la página.
+            new Thread(() -> {
+                int code = 0; String out = "";
+                try {
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("https://api.anthropic.com/v1/messages").openConnection();
+                    c.setRequestMethod("POST");
+                    c.setConnectTimeout(20000); c.setReadTimeout(110000);
+                    c.setDoOutput(true);
+                    c.setRequestProperty("content-type", "application/json");
+                    c.setRequestProperty("x-api-key", key);
+                    c.setRequestProperty("anthropic-version", "2023-06-01");
+                    try (java.io.OutputStream os = c.getOutputStream()) { os.write(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+                    code = c.getResponseCode();
+                    java.io.InputStream is = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (is != null) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[16384]; int n;
+                        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                        out = bo.toString("UTF-8");
+                    }
+                } catch (Exception e) { code = 0; out = String.valueOf(e.getMessage()); }
+                final String js = "window.aiDone&&aiDone(" + org.json.JSONObject.quote(id) + "," + code + "," + org.json.JSONObject.quote(out) + ")";
+                web.post(() -> web.evaluateJavascript(js, null));
+            }).start();
+        }
+
+        @JavascriptInterface
         public void openApp(String name) {
             runOnUiThread(() -> {
                 Class<?> c = null;

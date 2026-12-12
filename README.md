@@ -178,3 +178,10 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 
 ### 3.54
 - El XLS de Pocket Option se puede abrir directo: en la notificación de descarga (o en Archivos) toca el archivo → **Abrir con → Journal de Trading**, o **Compartir → Journal de Trading**. La app se abre en el Journal y lo carga sola.
+
+### 3.55 — Calendario, revisión y asistente
+- **Calendario de pagos** en Inicio y en Semanas: vista Semana o Mes, el día de hoy marcado, puntos en los días que toca pagar (por pagar, vencido, pagado, y lo que les pagan en pareja) con el monto; tocando un día se ve qué cae ahí.
+- **Revisión**: detecta deudas flotando (sin fecha o sin cuota), gastos fijos sin monto o día, pagos vencidos sin registrar, cuotas mayores al saldo, pagos programados que no cuadran con el saldo, cosas repetidas, saldo viejo, deudas de la pareja sin mínimo y semanas que quedarían en rojo. Cada aviso lleva directo a arreglarlo.
+- **✨ Asistente** (botón arriba): responde sin internet lo típico (qué pago esta semana, cuándo pago X, cuánto debo, cuánto me falta, cuándo termino de pagar, cuánto gasté, saldo). Con una clave de Claude (API de Anthropic) responde cualquier pregunta con todos los datos de la app.
+- **Leer pantallazos** de Affirm, Klarna, Afterpay, tarjetas…: Claude saca cada plan con su saldo y sus fechas, separa planes del mismo comercio, dice si la deuda es nueva o si cambió el saldo, y al confirmar guarda las fechas como pagos programados (tuyas, de tu pareja o de los dos).
+- La clave de Claude se guarda solo en el teléfono y no entra en el respaldo.

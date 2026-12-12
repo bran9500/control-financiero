@@ -50,6 +50,7 @@ function render(){
   else if(activeTab === 'cplan') body = renderCouplePlan();
   else if(activeTab === 'ccasa') body = renderCoupleShared();
   else if(activeTab === 'csum') body = renderCoupleSummary();
+  else if(activeTab === 'ai') body = renderAiTab();
   else body = (coupleIsMain() ? renderCMoreTop() : '') + renderMoreTab(c);
 
   app.innerHTML = previewBanner() + renderTopbar() + body + renderTabbar() + renderSheet(c);
@@ -67,6 +68,7 @@ function renderTopbar(){
     <div class="top-actions">
       <div class="top-btns">
         <button class="top-pill" data-tour="btn-help" onclick="openHelp()">Tutorial</button>
+        <button class="top-ico" onclick="setTab('ai')" aria-label="Asistente" style="font-size:17px;">✨</button>
         <button class="top-ico" onclick="openHelp()" aria-label="Buscar">${ICONS.search}</button>
         <button class="top-ico" data-tour="btn-settings" onclick="openSettings()" aria-label="Ajustes">${ICONS.gear}</button>
       </div>
@@ -114,6 +116,8 @@ function renderHome(c){
       ${soon.map(renderUpcomingRow).join('')}
     </div>`;
   }
+
+  html += payCalendarHtml('home') + aiHomeCard();
 
   // Tarjeta principal + próximas semanas
   const pct = c.need > 0 ? Math.max(0, Math.min(1, c.availableThisWeek / c.need)) : 1;

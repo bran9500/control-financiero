@@ -823,7 +823,7 @@ function renderCoupleWeeks(){
   const inc = coupleWeeklyIncome();
   const g = coupleWeekGoal();
   const paySet = inc.total > 0;
-  let html = '';
+  let html = payCalendarHtml('weeks');
 
   // 1) La meta semanal
   const diff = inc.total - g.perWeek;
@@ -1110,6 +1110,8 @@ function renderCHome(c){
       <div class="mini-row"><span>${diff >= 0 ? 'Sobra por semana' : 'Falta por semana'}</span><b style="color:${diff >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(Math.abs(diff))}</b></div>` : `<p class="item-meta">Anota cuánto les pagan en Personas.</p>`}
     ${g.low.w && g.low.low < 0 ? `<p class="item-meta" style="color:var(--warn);margin:6px 0 0 0;">Ojo: la semana del ${fmtRange(g.low.w.ws, g.low.w.we)} la cuenta quedaría en ${fmtMoney(g.low.low)}.</p>` : ''}
   </div>`;
+
+  html += payCalendarHtml('home') + aiHomeCard();
 
   // 3) Lo que vence: lo tuyo con "Ya lo pagué", lo de ella como lista
   const mineSoon = (c.upcoming || []).filter(u => u.days <= 7);
