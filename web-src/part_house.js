@@ -161,11 +161,15 @@ function aiIssuesExtra(add){
       add('info', `${e.name}: no lo veo en el banco hace más de un mes`, 'Puede que lo pagues en efectivo, con otra cuenta, o que ya no exista. Si ya no lo pagas, bórralo.', `goToItem('expense','${e.id}')`, 'Revisar', key);
     });
   }
+  (data.debts || []).filter(d => (+d.balance || 0) < -0.004).forEach(d => {
+    if(aiDismissed('neg:' + d.id)) return;
+    add('warn', `${d.name}: saldo negativo (${fmtMoney(+d.balance)})`, 'Seguramente ya está pagada (se pagó un poco de más). Márcala como saldada para que no siga sumando cuotas.', `confirmPaidDebt('${d.id}')`, 'Marcar saldada', 'neg:' + d.id);
+  });
   // ---- Preguntas que faltan (con botones) ----
   const ex = data.expenses || [], db = data.debts || [];
-  ex.filter(e => /ethan|child|manutenc/i.test(e.name) && expenseFreq(e) === 'month' && (+e.amount || 0) >= 300).forEach(e => {
+  ex.filter(e => /ethan|child|manutenc/i.test(e.name) && expenseFreq(e) === 'month').forEach(e => {
     const key = 'weekly:' + e.id; if(aiDismissed(key)) return;
-    const w = Math.round((+e.amount || 0) / 4 * 100) / 100;
+    const w = (+e.amount || 0) >= 300 ? Math.round((+e.amount || 0) / 4 * 100) / 100 : (+e.amount || 0);
     add('bad', `${e.name}: ¿es semanal?`, `Está como ${fmtMoney(+e.amount)} una vez al mes, así que toda esa plata cae en una sola semana. Si son ${fmtMoney(w)} cada semana, elige el día:`,
       null, null, key, `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">${[5,6,0,1,2,3,4].map(d => `<button class="chip" onclick="hhSetExpense('${e.id}',{freq:'week',amount:${w},weekday:${d}})">${capFirst(WEEKDAYS[d]).slice(0,3)}</button>`).join('')}</div>`);
   });

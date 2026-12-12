@@ -201,3 +201,7 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - El estimado toma el ingreso que más plata deja (el sueldo), no el que más veces aparece.
 - Semanas: el aviso de "baja a mitad de semana" dice qué día y cuándo entra el pago; Revisión propone empezar la semana el día que entra tu sueldo.
 - Plan de deudas más a la vista: arriba en Semanas, primera tarjeta en Inicio y en Más.
+
+### 3.59
+- Semanas: cada semana dice cuánto **sobra** (entra − sale) y aparte cómo queda la cuenta al final; "Por mes" muestra el **extra para deudas** de cada mes y lleva al plan.
+- Revisión: Ethan/child support puesto una vez al mes (cualquier monto) propone pasarlo a semanal; deudas con saldo negativo se proponen como saldadas.

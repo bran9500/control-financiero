@@ -880,10 +880,10 @@ function renderCoupleWeeks(){
       return `<div class="cw-row ${w.i===0?'list-first':''}" onclick="coupleWeekOpen=${open ? 'null' : w.i};render()" style="padding:10px 0;border-top:${w.i===0?'none':'1px solid var(--line)'};cursor:pointer;">
         <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
           <span class="item-name" style="font-weight:600;">${w.i === 0 ? 'Esta semana' : fmtRange(w.ws, w.we)}</span>
-          <span class="item-amount" style="color:${col};font-weight:600;">Queda ${fmtMoney(w.end)}</span>
+          <span class="item-amount" style="color:${w.tin - w.tout >= 0 ? 'var(--good)' : 'var(--warn)'};font-weight:600;">${w.tin - w.tout >= 0 ? 'Sobra' : 'Falta'} ${fmtMoney(Math.abs(w.tin - w.tout))}</span>
         </div>
         <div class="item-meta" style="display:flex;justify-content:space-between;gap:8px;margin-top:2px;">
-          <span>Entra <b style="color:var(--good);">${fmtMoney(w.tin)}</b> · Sale <b>${fmtMoney(w.tout)}</b></span>
+          <span>Entra <b style="color:var(--good);">${fmtMoney(w.tin)}</b> · Sale <b>${fmtMoney(w.tout)}</b> · En la cuenta al final <b style="color:${col};">${fmtMoney(w.end)}</b></span>
           <span>${open ? '▲' : '▼'}</span>
         </div>
         ${w.low < 0 && w.end >= 0 ? `<div class="item-meta" style="color:var(--warn);">El ${w.lowDay ? capFirst(isoToDate(w.lowDay).toLocaleDateString('es-ES', { weekday:'short', day:'numeric' })) : ''} baja a ${fmtMoney(w.low)} porque hay cobros antes de que entre el pago${w.ins.length ? ' (' + w.ins.map(x => capFirst(x.date.toLocaleDateString('es-ES', { weekday:'short', day:'numeric' }))).join(', ') + ')' : ''}. Al final de la semana se recupera.</div>` : ''}
@@ -896,6 +896,7 @@ function renderCoupleWeeks(){
       </div>`;
     }).join('')}
     <p class="item-meta" style="margin-top:10px;"><i class="own-dot" style="background:${ownerColor('yo')};"></i>${mn} <i class="own-dot" style="background:${ownerColor('ella')};margin-left:10px;"></i>${pn} <i class="own-dot" style="background:${ownerColor('ambos')};margin-left:10px;"></i>Los dos · Lo que ya se pagó no aparece.</p>
+    <p class="item-meta" style="margin-top:4px;"><b>Sobra</b> = lo que entra esa semana menos lo que sale (cuotas de deudas incluidas). <b>En la cuenta al final</b> = cómo queda el saldo, sumando lo que sobró de las semanas anteriores.</p>
   </div>`;
 
   // 4) Por mes
@@ -907,11 +908,13 @@ function renderCoupleWeeks(){
   const mk = Object.keys(months).sort();
   if(mk.length){
     let runM = cash.amount;
-    html += `<div class="card"><div class="card-head"><div><p class="card-title">Por mes</p><p class="card-sub">Lo que falta de cada mes dentro de estas semanas, empezando con ${fmtMoney(cash.amount)} de hoy</p></div></div>
+    html += `<div class="card"><div class="card-head"><div><p class="card-title">Por mes</p><p class="card-sub">Cuánto sobra cada mes para meterle a las deudas</p></div></div>
       ${mk.map((k,i) => { const m = months[k]; const r = m.in - m.out; runM += r; const d = isoToDate(k + '-01');
         return `<div class="item-row ${i===0?'list-first':''}"><div class="item-main"><div class="item-name">${capFirst(d.toLocaleDateString('es-ES', { month:'long', year:'numeric' }))}</div>
-          <div class="item-meta">Entra ${fmtMoney(m.in)} · Sale ${fmtMoney(m.out)} · ${r >= 0 ? 'sobran' : 'faltan'} ${fmtMoney(Math.abs(r))}</div></div>
-          <div class="item-amounts"><span class="item-amount" style="color:${runM >= 0 ? 'var(--good)' : 'var(--warn)'};">${fmtMoney(runM)}</span><div class="item-weekly">al final</div></div></div>`; }).join('')}
+          <div class="item-meta">Entra ${fmtMoney(m.in)} · Sale ${fmtMoney(m.out)} · en la cuenta al final ${fmtMoney(runM)}</div></div>
+          <div class="item-amounts"><span class="item-amount" style="color:${r >= 0 ? 'var(--good)' : 'var(--warn)'};">${r >= 0 ? '+' : '−'}${fmtMoney(Math.abs(r))}</span><div class="item-weekly">${r >= 0 ? 'extra para deudas' : 'falta'}</div></div></div>`; }).join('')}
+      <p class="item-meta" style="margin-top:8px;"><b>Extra para deudas</b> = lo que entra menos todo lo que sale ese mes (gastos fijos y cuotas mínimas ya descontados). Eso es lo que pueden meterle de más a las deudas. Los meses que no se ven completos (el primero y el último) salen más bajos.</p>
+      <button class="btn btn-solid btn-block" style="margin-top:8px;" onclick="setTab('cplan')">📊 Ver a qué deuda va cada mes</button>
       <p class="item-meta" style="margin-top:8px;">Los meses con un pago de más (5 viernes, o 3 pagos cada 2 semanas) son los buenos para abonarle extra a las deudas.</p>
     </div>`;
   }
