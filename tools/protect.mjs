@@ -9,7 +9,7 @@ const root = 'app/src/main/assets';
 const opts = { compress: { passes: 2 }, mangle: { toplevel: false }, format: { comments: false } };
 const files = [];
 (function walk(d){ for(const f of fs.readdirSync(d)){ const p = path.join(d, f); const st = fs.statSync(p);
-  if(st.isDirectory()){ if(f !== 'pdfjs') walk(p); } else if(/\.(html|js)$/.test(f)) files.push(p); } })(root);
+  if(st.isDirectory()){ if(f !== 'pdfjs' && f !== 'sheetjs') walk(p); } else if(/\.(html|js)$/.test(f)) files.push(p); } })(root);
 
 let before = 0, after = 0;
 for(const f of files){

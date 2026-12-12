@@ -98,6 +98,8 @@
 <nav class="tabbar" id="tabs"></nav>
 <div id="sheet"></div>
 <script src="../theme.js"></script>
+<script src="../sheetjs/xlsx.core.min.js"></script>
+<script src="journal.js"></script>
 <script>
 const NA = !!(window.Android && Android.goHome);
 const KEY = 'diario-data';
@@ -540,6 +542,11 @@ function openDay(day){ sheet = { type: 'day', day }; renderSheet(); }
 function renderSheet(){
   const el = document.getElementById('sheet');
   if(!sheet){ el.innerHTML = ''; return; }
+  if(sheet.type === 'jday'){
+    el.innerHTML = `<div class="sheet-bg" onclick="if(event.target===this){sheet=null;renderSheet();render();}"><div class="sheet">${jSheetHtml()}
+      <button class="btn btn-block" style="margin-top:12px;" onclick="sheet=null;renderSheet();render()">Cerrar</button></div></div>`;
+    return;
+  }
   let h = '';
   if(sheet.type === 'sessions'){
     el.innerHTML = `<div class="sheet-bg" onclick="if(event.target===this){sheet=null;renderSheet();}"><div class="sheet">${sessionsSheetHtml()}
@@ -893,9 +900,9 @@ const FOLD = {};
 document.addEventListener('toggle', e => { const el = e.target; if(el.matches && el.matches('details.fold[data-k]')) FOLD[el.dataset.k] = el.open; }, true);
 function restoreFolds(root){ (root || document).querySelectorAll('details.fold[data-k]').forEach(el => { const v = FOLD[el.dataset.k]; if(v !== undefined) el.open = v; }); }
 function render(){
-  const views = { hoy: renderHoy, hist: renderHistorial, stats: () => renderStats(false), ajustes: renderAjustes };
+  const views = { hoy: renderHoy, hist: renderHistorial, stats: () => renderStats(false), journal: renderJournal, ajustes: renderAjustes };
   document.getElementById('app').innerHTML = views[tab]();
-  document.getElementById('tabs').innerHTML = [['hoy', 'Hoy'], ['stats', 'Estadísticas'], ['hist', 'Historial'], ['ajustes', 'Ajustes']]
+  document.getElementById('tabs').innerHTML = [['hoy', 'Hoy'], ['stats', 'Estadísticas'], ['hist', 'Historial'], ['journal', 'Journal'], ['ajustes', 'Ajustes']]
     .map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}';stakeDraft=null;sheet=null;renderSheet();render();scrollTo(0,0)">${l}</button>`).join('');
   restoreFolds();
 }
@@ -967,7 +974,7 @@ window.diarioBack = function(){
   if(tab !== 'hoy'){ tab = 'hoy'; render(); return true; }
   return false;
 };
-window.diarioTab = function(t){ if(!['hoy','hist','stats','ajustes'].includes(t)) t = 'hoy'; tab = t; sheet = null; renderSheet(); render(); scrollTo(0, 0); };
+window.diarioTab = function(t){ if(!['hoy','hist','stats','journal','ajustes'].includes(t)) t = 'hoy'; tab = t; sheet = null; renderSheet(); render(); scrollTo(0, 0); };
 if(location.hash === '#ajustes') tab = 'ajustes';
 syncRot(); pushPlan();
 render();

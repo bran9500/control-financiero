@@ -166,3 +166,12 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - Con la parte en pareja configurada, la app queda en 4 pestañas: **Inicio** (esta semana: si alcanza, lo que vence con "Ya lo pagué", saldo y deuda de los dos), **Semanas**, **Personas** (tú y tu pareja con la misma vista: pago, presupuesto, deudas y gastos) y **Movimientos** (subir extractos/capturas de los dos, revisar y la lista de los dos), más **Más** (apps, plan de deudas, gastos de la casa, el mes de los dos, tu semana en detalle).
 - "¿Quién es quién?": si los dos nombres son iguales o falta el tuyo, la app pide los nombres para no confundir las pestañas.
 - "Atrás" vuelve a la pestaña de donde vienes. Se puede volver a la vista anterior desde Más.
+
+### 3.53 — Journal de trading
+- Trading → nueva pestaña **Journal**: subes el historial que exporta Pocket Option (.xlsx, también .xls o .csv; varios archivos a la vez, sin duplicar operaciones, cada carga se puede quitar).
+- **Resumen**: neto, win rate contra el mínimo según tu payout, profit factor, ganancia por operación, drawdown, curva de resultado, rachas, "lo que te haría falta", resultado sin los peores días, depósitos y retiros aparte, y **lo mejor y lo peor** (aparece desde 100 operaciones, con cuántas respaldan cada hallazgo).
+- **Desglose**: mapa de calor día × hora, por expiración, CALL vs PUT, activo, hora y día; operaciones abiertas en el mismo segundo como una sola exposición.
+- **Martingala**: ciclos por nivel, ciclos rotos y cuánto cuestan en % de la cuenta.
+- **Días**: etiquetas rápidas (cansado, ganas de recuperar…) y nota por día, cruzadas con el resultado; días en que rompiste tus reglas.
+- **Datos**: contar desde una fecha, pérdida máxima diaria y stop de pérdidas seguidas con aviso, capital, ajuste de hora.
+- Lector de Excel: SheetJS (`assets/sheetjs`, v0.18.5, licencia Apache-2.0), sin internet.

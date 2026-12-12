@@ -21,6 +21,8 @@ import com.ktrsis.guard.GuardService;
  */
 public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBridge.Host, com.ktrsis.controlfinanciero.AppSwitch.Tabs {
     private static final int REQ_CAPTURE = 31;
+    private static final int REQ_FILE = 32;
+    private android.webkit.ValueCallback<Uri[]> fileCallback;
     private Engine engine;
     private WebView web;
     private boolean askedOverlay = false;
@@ -43,6 +45,25 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
         web.addJavascriptInterface(new com.ktrsis.diario.DiarioBridge(this, this), "Android");
         web.addJavascriptInterface(new com.ktrsis.controlfinanciero.AppSwitch(this), "AppSwitch");
         web.setWebViewClient(new android.webkit.WebViewClient());
+        // Journal: elegir el XLS del historial de Pocket Option.
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, android.webkit.ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = callback;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Elige el historial (XLS)"), REQ_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
         String tab0 = getIntent() != null ? getIntent().getStringExtra("tab") : null;
         web.loadUrl("file:///android_asset/diario/index.html" + ("ajustes".equals(tab0) ? "#ajustes" : ""));
 
@@ -69,7 +90,7 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
     }
 
     @Override public void showTab(String tab) {
-        String t = "ajustes".equals(tab) ? "ajustes" : "hist".equals(tab) ? "hist" : "hoy";
+        String t = "ajustes".equals(tab) ? "ajustes" : "hist".equals(tab) ? "hist" : "journal".equals(tab) ? "journal" : "hoy";
         web.evaluateJavascript("window.diarioTab&&diarioTab('" + t + "')", null);
     }
     @Override public void goHome() { finish(); }
@@ -91,6 +112,23 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_FILE) {
+            if (fileCallback != null) {
+                Uri[] result = null;
+                if (res == RESULT_OK && data != null) {
+                    if (data.getClipData() != null) {
+                        int n = data.getClipData().getItemCount();
+                        result = new Uri[n];
+                        for (int k = 0; k < n; k++) result[k] = data.getClipData().getItemAt(k).getUri();
+                    } else if (data.getData() != null) {
+                        result = new Uri[]{data.getData()};
+                    }
+                }
+                fileCallback.onReceiveValue(result);
+                fileCallback = null;
+            }
+            return;
+        }
         if (req != REQ_CAPTURE || res != RESULT_OK || data == null) return;
         Intent i = new Intent(this, GuardService.class);
         i.putExtra(GuardService.EXTRA_CODE, res);
