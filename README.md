@@ -175,3 +175,6 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - **Días**: etiquetas rápidas (cansado, ganas de recuperar…) y nota por día, cruzadas con el resultado; días en que rompiste tus reglas.
 - **Datos**: contar desde una fecha, pérdida máxima diaria y stop de pérdidas seguidas con aviso, capital, ajuste de hora.
 - Lector de Excel: SheetJS (`assets/sheetjs`, v0.18.5, licencia Apache-2.0), sin internet.
+
+### 3.54
+- El XLS de Pocket Option se puede abrir directo: en la notificación de descarga (o en Archivos) toca el archivo → **Abrir con → Journal de Trading**, o **Compartir → Journal de Trading**. La app se abre en el Journal y lo carga sola.

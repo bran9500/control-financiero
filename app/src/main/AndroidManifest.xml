@@ -56,8 +56,34 @@
         <!-- Subapp: Rotador de Lotes -->
         <activity
             android:name="com.ktrsis.rotador.MainActivity"
-            android:label="Rotador"
-            android:exported="false" />
+            android:label="Journal de Trading"
+            android:exported="true">
+            <!-- Journal: abrir o compartir el historial XLS de Pocket Option directo en la app -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/x-excel" />
+                <data android:mimeType="application/excel" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.ms-excel" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="text/csv" />
+                <data android:mimeType="text/comma-separated-values" />
+                <data android:mimeType="application/x-excel" />
+                <data android:mimeType="application/excel" />
+            </intent-filter>
+        </activity>
         <service
             android:name="com.ktrsis.rotador.OverlayService"
             android:exported="false"
@@ -79,7 +105,6 @@
             android:name="com.ktrsis.bot.MainActivity"
             android:label="Bot Señales"
             android:exported="false"
-            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
         <service
             android:name="com.ktrsis.bot.CaptureService"

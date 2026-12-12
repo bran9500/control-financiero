@@ -23,6 +23,8 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
     private static final int REQ_CAPTURE = 31;
     private static final int REQ_FILE = 32;
     private android.webkit.ValueCallback<Uri[]> fileCallback;
+    private boolean pageReady = false;
+    private final java.util.ArrayList<Uri> pendingFiles = new java.util.ArrayList<>();
     private Engine engine;
     private WebView web;
     private boolean askedOverlay = false;
@@ -44,7 +46,10 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
         web.getSettings().setDomStorageEnabled(true);
         web.addJavascriptInterface(new com.ktrsis.diario.DiarioBridge(this, this), "Android");
         web.addJavascriptInterface(new com.ktrsis.controlfinanciero.AppSwitch(this), "AppSwitch");
-        web.setWebViewClient(new android.webkit.WebViewClient());
+        web.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) { pageReady = true; flushFiles(); }
+        });
+        collectFiles(getIntent());
         // Journal: elegir el XLS del historial de Pocket Option.
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override
@@ -82,6 +87,46 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
         }
         setContentView(root);
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    /** Archivos que llegan con "Abrir con" o "Compartir" (el XLS de Pocket Option). */
+    @SuppressWarnings("deprecation")
+    private void collectFiles(Intent in) {
+        if (in == null || in.getAction() == null) return;
+        String a = in.getAction();
+        if (Intent.ACTION_VIEW.equals(a) && in.getData() != null) pendingFiles.add(in.getData());
+        else if (Intent.ACTION_SEND.equals(a)) { Uri u = in.getParcelableExtra(Intent.EXTRA_STREAM); if (u != null) pendingFiles.add(u); }
+        else if (Intent.ACTION_SEND_MULTIPLE.equals(a)) {
+            java.util.ArrayList<Uri> l = in.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (l != null) pendingFiles.addAll(l);
+        }
+        in.setAction(null);
+    }
+    private void flushFiles() {
+        if (!pageReady || pendingFiles.isEmpty()) return;
+        StringBuilder js = new StringBuilder("window.jImportB64&&jImportB64([");
+        boolean first = true;
+        for (Uri u : pendingFiles) {
+            try (java.io.InputStream is = getContentResolver().openInputStream(u)) {
+                if (is == null) continue;
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[65536]; int n; long tot = 0;
+                while ((n = is.read(buf)) > 0) { bo.write(buf, 0, n); tot += n; if (tot > 30_000_000) break; }
+                String name = "historial.xlsx";
+                try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                    if (c != null && c.moveToFirst() && c.getString(0) != null) name = c.getString(0);
+                } catch (Exception ignored) {}
+                if (!first) js.append(',');
+                first = false;
+                js.append("{name:").append(org.json.JSONObject.quote(name)).append(",b64:'")
+                  .append(android.util.Base64.encodeToString(bo.toByteArray(), android.util.Base64.NO_WRAP)).append("'}");
+            } catch (Exception e) {
+                Toast.makeText(this, "No pude abrir el archivo", Toast.LENGTH_LONG).show();
+            }
+        }
+        pendingFiles.clear();
+        js.append("])");
+        if (!first) web.evaluateJavascript(js.toString(), null);
     }
 
     private int sysDimen(String name) {
@@ -142,6 +187,8 @@ public class MainActivity extends Activity implements com.ktrsis.diario.DiarioBr
         super.onNewIntent(intent);
         String t = intent != null ? intent.getStringExtra("tab") : null;
         if (t != null) showTab(t);
+        collectFiles(intent);
+        flushFiles();
     }
 
     @SuppressWarnings("deprecation")

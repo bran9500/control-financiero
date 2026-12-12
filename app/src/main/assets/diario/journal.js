@@ -125,6 +125,15 @@ function jImport(files){
       const al = jAlerts(jStats()); if(al.length) setTimeout(() => toast(al[0].replace(/<[^>]+>/g, '')), 2400);
     });
 }
+/** Lo llama la app cuando abres el XLS con "Abrir con" o "Compartir". */
+function jImportB64(list){
+  const files = (list || []).map(x => { const bin = atob(x.b64), u = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return { name: x.name, arrayBuffer: () => Promise.resolve(u.buffer) }; });
+  if(!files.length) return;
+  tab = 'journal'; sheet = null; renderSheet();
+  jImport(files);
+}
 function jUndoImport(id){
   if(!sure('ji' + id, 'Toca otra vez para quitar las operaciones de esa carga')) return;
   J.trades = J.trades.filter(t => t.imp !== id); J.imports = J.imports.filter(x => x.id !== id);
