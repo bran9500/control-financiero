@@ -474,17 +474,34 @@ async function aiShotFiles(input){
     content.push({ type:'text', text:'DEUDAS EXISTENTES: ' + JSON.stringify(existing) + '\nLee las capturas y devuelve el JSON.' });
     const txt = await aiCall([{ role:'user', content }], AI_SHOT_SYS.replace('{HOY}', todayISO()), 4000);
     const j = JSON.parse(txt.replace(/^[^{]*/, '').replace(/[^}]*$/, ''));
-    const plat = j.plataforma || '';
-    aiShots = { busy:false, plat, avisos:j.avisos || [], items:(j.planes || []).map((p, i) => {
-      const pays = (p.pagos || []).filter(x => x && x.fecha && +x.monto > 0).map(x => ({ date:String(x.fecha).slice(0, 10), amount:Math.round(+x.monto * 100) / 100 }));
-      let match = p.coincide_con_id && existing.some(e => e.id === p.coincide_con_id) ? p.coincide_con_id : '';
-      if(!match){ const nm = aiNrm(p.nombre); const f = existing.find(e => aiNrm(e.nombre) === nm || aiNrm(e.nombre) === aiNrm(plat + ' ' + p.nombre) || aiNrm(e.nombre) === aiNrm(plat + ' · ' + p.nombre)); if(f) match = f.id; }
-      const owner = match.startsWith('p:') ? ((coupleData().debts || []).find(d => 'p:' + d.id === match) || {}).owner || 'ella' : 'yo';
-      return { i, name: (plat && !aiNrm(p.nombre).includes(aiNrm(plat)) ? plat + ' · ' : '') + p.nombre, bal: Math.round((+p.saldo_pendiente || pays.reduce((a, x) => a + x.amount, 0)) * 100) / 100,
-        pays, left:p.pagos_restantes, freq:p.frecuencia || '', rate:+p.interes_pct || 0, note:p.nota || '', match, owner: owner === 'ambos' ? 'ambos' : owner, act: match ? 'update' : 'new' };
-    }) };
+    aiShotsLoad(j, existing);
   }catch(e){ aiShots = { busy:false, err:e.message || String(e), items:[] }; }
   render();
+}
+function aiExistingDebts(){ return (data.debts || []).map(d => ({ id:d.id, nombre:d.name, saldo:+d.balance || 0, de:ownerOf(d) })); }
+/** Convierte el JSON (de Claude o pegado) en propuestas para revisar. */
+function aiShotsLoad(j, existing){
+  existing = existing || aiExistingDebts();
+  const plat0 = j.plataforma || '';
+  const plats = new Set();
+  aiShots = { busy:false, plat:'', avisos:j.avisos || [], items:(j.planes || []).map((p, i) => {
+    const plat = p.plataforma || plat0; if(plat) plats.add(plat);
+    const pays = (p.pagos || []).filter(x => x && x.fecha && +x.monto > 0).map(x => ({ date:String(x.fecha).slice(0, 10), amount:Math.round(+x.monto * 100) / 100 }));
+    let match = p.coincide_con_id && existing.some(e => e.id === p.coincide_con_id) ? p.coincide_con_id : '';
+    const tryName = n => { if(match || !n) return; const nm = aiNrm(n); const f = existing.find(e => aiNrm(e.nombre) === nm || aiNrm(e.nombre) === aiNrm(plat + ' ' + n) || aiNrm(e.nombre) === aiNrm(plat + ' · ' + n)); if(f) match = f.id; };
+    tryName(p.nombre); (p.coincide_con_nombre ? [].concat(p.coincide_con_nombre) : []).forEach(tryName);
+    const ex = existing.find(e => e.id === match);
+    const owner = p.de || (ex ? ex.de : 'yo');
+    return { i, name: (plat && !aiNrm(p.nombre).includes(aiNrm(plat)) ? plat + ' · ' : '') + p.nombre, bal: Math.round((+p.saldo_pendiente || pays.reduce((a, x) => a + x.amount, 0)) * 100) / 100,
+      pays, left:p.pagos_restantes, freq:p.frecuencia || '', rate:+p.interes_pct || 0, note:p.nota || '', match, owner: ['yo','ella','ambos'].includes(owner) ? owner : 'yo', act: match ? 'update' : 'new' };
+  }) };
+  aiShots.plat = [...plats].join(' y ');
+}
+function aiPasteLoad(){
+  const t = ((document.getElementById('ai-paste') || {}).value || '').trim();
+  if(!t) return showToast('Pega el texto que te dio Claude.');
+  try{ aiShotsLoad(JSON.parse(t.replace(/^[^{]*/, '').replace(/[^}]*$/, ''))); render(); showToast('Revisa y toca "Guardar en la app".'); }
+  catch(e){ showToast('No pude leer ese texto. Cópialo completo, desde { hasta }.'); }
 }
 function aiShotSet(i, k, v){ const it = aiShots && aiShots.items.find(x => x.i === i); if(it){ it[k] = v; if(k === 'match') it.act = v ? 'update' : 'new'; render(); } }
 function aiShotApply(){
@@ -494,10 +511,10 @@ function aiShotApply(){
   aiShots.items.forEach(it => {
     if(it.act === 'skip') return;
     const future = it.pays.filter(p => p.date >= t);
-    if(it.owner === 'yo'){
-      let d = it.act === 'update' && !it.match.startsWith('p:') ? data.debts.find(x => x.id === it.match) : null;
+    {
+      let d = it.act === 'update' ? data.debts.find(x => x.id === it.match) : null;
       if(!d){ d = { id:'d' + Date.now() + it.i, name:it.name, balance:0, rate:it.rate || 0, dueDate:'', payFreq:'month', weeklyPayment:0, weekday:5, flexible:false, monthlyPayment:0, createdAt:t }; data.debts.push(d); nw++; } else up++;
-      d.balance = it.bal;
+      d.balance = it.bal; d.owner = it.owner;
       if(it.rate) d.rate = it.rate;
       if(future.length){
         // Las fechas exactas del plan reemplazan la cuota fija (así no se cuenta doble).
@@ -505,18 +522,9 @@ function aiShotApply(){
         d.monthlyPayment = 0; d.weeklyPayment = 0; d.payFreq = 'month'; d.dueDate = '';
       }
       d.source = 'captura ' + (aiShots.plat || '') + ' ' + t;
-    } else {
-      const cd = coupleData();
-      const id = it.match.startsWith('p:') ? it.match.slice(2) : null;
-      let d = id ? cd.debts.find(x => x.id === id) : null;
-      if(!d){ d = { id:'pd' + Date.now() + it.i, createdAt:t, name:it.name }; cd.debts.push(d); nw++; } else up++;
-      const per = future.length > 1 ? Math.max(1, Math.round((isoToDate(future[1].date) - isoToDate(future[0].date)) / 86400000)) : 30;
-      d.balance = it.bal; d.owner = it.owner; d.rate = it.rate || d.rate || 0;
-      d.min = future.length ? Math.round(future[0].amount * (30.4 / Math.min(30.4, per)) * 100) / 100 : (d.min || 0);
-      d.day = future.length ? isoToDate(future[0].date).getDate() : (d.day || 1);
-      coupleSave();
     }
   });
+  if(aiShots.srcKey){ data.settings = data.settings || {}; (data.settings.aiDismiss = data.settings.aiDismiss || {})[aiShots.srcKey] = true; }
   saveData(); aiShots = null; render();
   showToast(`Listo: ${up} actualizada${up === 1 ? '' : 's'}, ${nw} nueva${nw === 1 ? '' : 's'}.`);
 }
@@ -570,6 +578,9 @@ function renderAiTab(){
       <button class="btn btn-solid btn-block" onclick="aiShotPick()" ${aiHasKey() ? '' : 'disabled style="opacity:.5"'}>Elegir capturas</button>
       ${aiHasKey() ? '' : '<p class="item-meta" style="margin-top:8px;">Necesita la clave de Claude (abajo).</p>'}
       ${aiShotsHtml()}
+      <details style="margin-top:12px;"><summary class="item-meta" style="cursor:pointer;">Pegar datos que te dio Claude en el chat</summary>
+        <textarea id="ai-paste" style="width:100%;min-height:90px;margin-top:8px;background:var(--surface-raised);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px;font-size:12px;" placeholder='{"planes":[...]}'></textarea>
+        <button class="btn btn-block" style="margin-top:6px;" onclick="aiPasteLoad()">Revisar</button></details>
     </div>
     <div class="card">
       <p class="card-title">Claude ${aiHasKey() ? '<span style="color:var(--good);font-size:13px;">· conectado</span>' : ''}</p>
