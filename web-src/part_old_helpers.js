@@ -136,7 +136,7 @@ function submitExpense(){
   const freq = document.getElementById('exp-freq').value;
   const day = document.getElementById('exp-day') ? document.getElementById('exp-day').value : 1;
   const weekday = document.getElementById('exp-weekday') ? document.getElementById('exp-weekday').value : 5;
-  if(!name || !amount || (freq !== 'week' && !day)) return;
+  if(!name || !amount || (freq === 'month' && !day)) return;
   if(editingItem && editingItem.kind==='expenses'){
     updateExpense(editingItem.id, name, amount, day, freq, weekday);
     editingItem = null;

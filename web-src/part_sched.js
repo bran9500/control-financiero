@@ -10,10 +10,13 @@ function dayISO(d){
 }
 function isoToDate(iso){ return new Date(iso+'T00:00:00'); }
 function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
-function expenseFreq(e){ return e.freq === 'week' ? 'week' : 'month'; }
-function expenseMonthly(e){ return expenseFreq(e) === 'week' ? (e.amount||0) * 4.345 : (e.amount||0); }
+function expenseFreq(e){ return e.freq === 'week' ? 'week' : e.freq === 'biweek' ? 'biweek' : 'month'; }
+function expenseMonthly(e){ const f = expenseFreq(e); return f === 'week' ? (e.amount||0) * 4.345 : f === 'biweek' ? (e.amount||0) * 26 / 12 : (e.amount||0); }
+function expenseNextBi(e){ const t = new Date(); t.setHours(0,0,0,0); const d = itemDates({ freq:'biweek', anchor:e.anchor, weekday:e.weekday }, t, addDays(t, 20))[0]; return d ? dayISO(d) : (e.anchor || todayISO()); }
 function expenseWhen(e){
-  return expenseFreq(e) === 'week' ? `Cada ${WEEKDAYS[e.weekday ?? 5]}` : `Día ${e.dueDay} de cada mes`;
+  const f = expenseFreq(e);
+  if(f === 'biweek') return `Cada 2 semanas, los ${WEEKDAYS[e.weekday ?? 6].replace(/(sábado|domingo)$/, '$1s')} (próximo ${fmtShortDate(expenseNextBi(e))})`;
+  return f === 'week' ? `Cada ${WEEKDAYS[e.weekday ?? 5]}` : `Día ${e.dueDay} de cada mes`;
 }
 function monthPeriod(d){
   return { s: new Date(d.getFullYear(), d.getMonth(), 1), e: new Date(d.getFullYear(), d.getMonth()+1, 0, 23,59,59,999),
@@ -137,6 +140,13 @@ function occurrencesInRange(s, e, paidBefore){
   for(let d = startOfWeek(from); d <= to; d = addDays(d, 7)) weeks.push(new Date(d));
 
   data.expenses.forEach(ex => {
+    if(expenseFreq(ex) === 'biweek'){
+      itemDates({ freq:'biweek', anchor: ex.anchor, weekday: ex.weekday ?? 6 }, from, to).forEach(base => {
+        const p = weekPeriod(base);
+        push({ key:`e:${ex.id}:b${dayISO(base)}`, kind:'expense', refId:ex.id, name:ex.name, amount:ex.amount||0, baseDate:base, period:p });
+      });
+      return;
+    }
     if(expenseFreq(ex) === 'week'){
       const wd = ex.weekday ?? 5;
       weeks.forEach(ws => {

@@ -592,11 +592,11 @@ function expensesBody(){
   const editingExpense = editingItem && editingItem.kind==='expenses' ? data.expenses.find(e=>e.id===editingItem.id) : null;
   const today = new Date(); today.setHours(0,0,0,0);
   const row = (e, i) => {
-    const per = expenseFreq(e) === 'week' ? weekPeriod(today) : monthPeriod(today);
+    const per = expenseFreq(e) !== 'month' ? weekPeriod(today) : monthPeriod(today);
     const occ = occurrencesInRange(per.s, per.e).find(o => o.refId === e.id && o.kind === 'expense');
     const paid = occ ? occ.paid : 0, over = occ ? occ.overpaid : 0;
-    const left = occ ? occ.remaining : (e.amount||0);
-    const perName = expenseFreq(e) === 'week' ? 'Esta semana' : 'Este mes';
+    const left = occ ? occ.remaining : (expenseFreq(e) === 'biweek' ? 0 : (e.amount||0));
+    const perName = expenseFreq(e) !== 'month' ? 'Esta semana' : 'Este mes';
     return `<div class="item-row ${i===0?'list-first':''}" style="align-items:flex-start;">
         <div class="item-main clickable" onclick="startEdit('expenses','${e.id}')">
           <div class="item-name">${escapeAttr(e.name)}</div>
@@ -605,8 +605,8 @@ function expensesBody(){
           ${over > 0.004 ? `<button class="card-link" style="font-size:12.5px;padding:4px 0 0 0;" onclick="event.stopPropagation(); sheet={type:'alloc', expenseId:'${e.id}', periodDate:'${dayISO(occ.baseDate)}', amount:${over}};render()">Pagaste ${fmtMoney(over)} de más → Agregar a deuda</button>` : ''}
         </div>
         <div class="item-amounts">
-          <div class="item-amount">${fmtMoney(e.amount)}/${expenseFreq(e)==='week'?'sem':'mes'}</div>
-          <div class="item-weekly">${expenseFreq(e)==='week' ? fmtMoney(expenseMonthly(e))+'/mes' : fmtMoney((e.amount||0)/4.345)+'/sem'}</div>
+          <div class="item-amount">${fmtMoney(e.amount)}/${expenseFreq(e)==='week'?'sem':expenseFreq(e)==='biweek'?'2 sem':'mes'}</div>
+          <div class="item-weekly">${expenseFreq(e)!=='month' ? fmtMoney(expenseMonthly(e))+'/mes' : fmtMoney((e.amount||0)/4.345)+'/sem'}</div>
         </div>
         ${deleteControl('expenses', e.id)}
       </div>`;
@@ -620,12 +620,14 @@ function expensesBody(){
       <div class="field-row">
         <div class="field"><label>Monto</label><input type="text" inputmode="decimal" id="exp-amount" placeholder="0.00" value="${editingExpense?editingExpense.amount:''}"></div>
         <div class="field"><label>¿Cada cuánto?</label>
-          <select id="exp-freq" onchange="document.getElementById('exp-day-wrap').style.display=this.value==='week'?'none':'flex';document.getElementById('exp-wd-wrap').style.display=this.value==='week'?'flex':'none';">
+          <select id="exp-freq" onchange="document.getElementById('exp-day-wrap').style.display=this.value==='month'?'flex':'none';document.getElementById('exp-wd-wrap').style.display=this.value==='week'?'flex':'none';document.getElementById('exp-bi-wrap').style.display=this.value==='biweek'?'flex':'none';">
             <option value="month" ${ef==='month'?'selected':''}>Cada mes</option>
+            <option value="biweek" ${ef==='biweek'?'selected':''}>Cada 2 semanas</option>
             <option value="week" ${ef==='week'?'selected':''}>Cada semana</option>
           </select></div>
       </div>
-      <div class="field" id="exp-day-wrap" style="display:${ef==='week'?'none':'flex'};"><label>Día del mes que vence</label><input type="number" id="exp-day" min="1" max="31" placeholder="1-31" value="${editingExpense?editingExpense.dueDay:''}"></div>
+      <div class="field" id="exp-bi-wrap" style="display:${ef==='biweek'?'flex':'none'};"><label>¿Cuándo es la próxima vez?</label><input type="date" id="exp-anchor" value="${editingExpense && expenseFreq(editingExpense)==='biweek' ? expenseNextBi(editingExpense) : dayISO(addDays(new Date(), (6 - new Date().getDay() + 7) % 7 || 7))}"></div>
+      <div class="field" id="exp-day-wrap" style="display:${ef==='month'?'flex':'none'};"><label>Día del mes que vence</label><input type="number" id="exp-day" min="1" max="31" placeholder="1-31" value="${editingExpense?editingExpense.dueDay:''}"></div>
       <div class="field" id="exp-wd-wrap" style="display:${ef==='week'?'flex':'none'};"><label>Día de la semana</label>
         <select id="exp-weekday">${WEEKDAYS.map((w,k) => `<option value="${k}" ${(editingExpense ? (editingExpense.weekday ?? 5) : 5)===k?'selected':''}>${capFirst(w)}</option>`).join('')}</select></div>
       ${ownerSelect('exp-owner', editingExpense && editingExpense.owner)}

@@ -101,7 +101,8 @@ function hhRateFromInput(id){ const v = parseMoney((document.getElementById('rt-
 function hhAddMarket(){
   const a = parseMoney((document.getElementById('mk-amt') || {}).value), f = (document.getElementById('mk-freq') || {}).value || 'week';
   if(!(a > 0)) return showToast('Escribe cuánto gastan en mercado.');
-  data.expenses.push({ id:'e' + Date.now(), name:'Mercado', amount:a, dueDay:1, freq:f, weekday:6, owner:'ambos' });
+  const dt = (document.getElementById('mk-date') || {}).value || todayISO();
+  data.expenses.push(Object.assign({ id:'e' + Date.now(), name:'Mercado', amount:a, dueDay:isoToDate(dt).getDate(), freq:f, weekday:isoToDate(dt).getDay(), owner:'ambos' }, f === 'biweek' ? { anchor:dt } : {}));
   saveData(); render(); showToast('Mercado agregado.');
 }
 // Quita la repetida y deja la que tiene más datos (interés, pagos programados, pagos del banco).
@@ -180,7 +181,7 @@ function aiIssuesExtra(add){
   }
   if(!ex.some(e => /mercado|comida|grocer|supermerc|despensa/i.test(e.name)) && !aiDismissed('market')){
     add('bad', 'Falta el mercado', 'No hay ningún gasto de mercado anotado, así que las semanas salen mejor de lo que son.', null, null, 'market',
-      `<div class="field-row" style="margin-top:6px;"><input id="mk-amt" type="text" inputmode="decimal" placeholder="Monto" style="max-width:100px;"><select id="mk-freq"><option value="week">Cada semana</option><option value="month">Cada mes</option></select><button class="btn btn-solid" style="padding:8px 12px;" onclick="hhAddMarket()">Agregar</button></div>`);
+      `<div class="field-row" style="margin-top:6px;"><input id="mk-amt" type="text" inputmode="decimal" placeholder="Monto" style="max-width:100px;"><select id="mk-freq"><option value="biweek">Cada 2 semanas</option><option value="week">Cada semana</option><option value="month">Cada mes</option></select></div><div class="field-row" style="margin-top:6px;"><label style="align-self:center;white-space:nowrap;">Próxima vez</label><input id="mk-date" type="date" value="${dayISO(addDays(calToday(), (6 - calToday().getDay() + 7) % 7 || 7))}"><button class="btn btn-solid" style="padding:8px 12px;" onclick="hhAddMarket()">Agregar</button></div>`);
   }
   db.filter(d => /oportun/i.test(d.name) && (+d.balance || 0) > 0 && Math.abs((+d.rate || 0) - 28) > 0.01).forEach(d => {
     if(aiDismissed('op28:' + d.id)) return;
@@ -235,7 +236,7 @@ function renderHousehold(){
     <div class="card-head"><div><p class="card-title">Gastos fijos</p><p class="card-sub">${fmtMoney(eMon)} al mes · ${fmtMoney(eMon * 12 / 52)} por semana</p></div></div>
     ${ex.length ? ex.map((e, i) => `<div class="item-row ${i === 0 ? 'list-first' : ''}">
       <div class="item-main clickable" onclick="coupleEditMine('expense','${e.id}')"><div class="item-name">${escapeAttr(e.name)}${tag(ownerOf(e))}</div><div class="item-meta">${expenseWhen(e)}</div></div>
-      <div class="item-amounts"><span class="item-amount">${fmtMoney(+e.amount || 0)}</span><div class="item-weekly">${expenseFreq(e) === 'week' ? fmtMoney(expenseMonthly(e)) + '/mes' : fmtMoney((e.amount || 0) * 12 / 52) + '/sem'}</div></div>
+      <div class="item-amounts"><span class="item-amount">${fmtMoney(+e.amount || 0)}</span><div class="item-weekly">${expenseFreq(e) !== 'month' ? fmtMoney(expenseMonthly(e)) + '/mes' : fmtMoney((e.amount || 0) * 12 / 52) + '/sem'}</div></div>
     </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin gastos fijos.</div>'}
     <button class="add-toggle-btn" onclick="coupleAddMine('expenses')">+ Añadir gasto fijo</button>
   </div>`;

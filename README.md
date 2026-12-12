@@ -192,3 +192,6 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 - **Plan para salir de deudas** (Más → Plan de deudas, y tarjeta en Inicio): mes a mes con barras de a dónde va la plata y qué deuda se termina cada mes; primero lo que cobra interés; escenarios (pausar o bajar una deuda 1–6 meses, otro orden); "Probar escenarios" busca el camino que te saca antes de las deudas con interés; meta con fecha y cuánto extra por semana hace falta; "Que Claude lo analice".
 - **Revisión** más completa: repetidos con "Quitar la repetida", cobros del banco que se repiten y no están anotados, montos distintos a lo que cobra el banco, gastos que no aparecen en el banco, pagos vencidos agrupados, y preguntas con botones para lo que falta (pago semanal de Ethan, atraso de child support con los pagos de $500, mercado, gastos personales de la pareja, interés de las tarjetas y de Oportun, pago de la pareja). "Está bien así" para que no vuelva a salir.
 - **Borrar** una deuda o gasto desde su edición (con confirmación); si guardas sin nombre, pregunta si la quieres borrar.
+
+### 3.57
+- Gastos fijos **cada 2 semanas** (ej. el mercado): eliges la próxima fecha y la app los pone cada 14 días en las semanas, el calendario y el plan de deudas.

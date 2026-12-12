@@ -980,7 +980,7 @@ function renderCoupleMe(){
     <div class="card-head"><div><p class="card-title">Gastos de ${mn}</p><p class="card-sub">${fmtMoney(exMonth)} al mes · ${fmtMoney(exMonth * 12 / 52)} por semana</p></div></div>
     ${ex.length ? ex.map((e,i) => `<div class="item-row ${i===0?'list-first':''}">
       <div class="item-main clickable" onclick="coupleEditMine('expense','${e.id}')"><div class="item-name">${escapeAttr(e.name)}</div><div class="item-meta">${expenseWhen(e)}</div></div>
-      <div class="item-amounts"><span class="item-amount">${fmtMoney(+e.amount||0)}</span><div class="item-weekly">${expenseFreq(e)==='week' ? fmtMoney(expenseMonthly(e))+'/mes' : fmtMoney((e.amount||0)*12/52)+'/sem'}</div></div>
+      <div class="item-amounts"><span class="item-amount">${fmtMoney(+e.amount||0)}</span><div class="item-weekly">${expenseFreq(e)!=='month' ? fmtMoney(expenseMonthly(e))+'/mes' : fmtMoney((e.amount||0)*12/52)+'/sem'}</div></div>
     </div>`).join('') : '<div class="empty-note" style="padding-top:0;">Sin gastos fijos.</div>'}
     <button class="add-toggle-btn" onclick="coupleAddMine('expenses')">+ Añadir gasto de ${mn}</button>
   </div>`;
