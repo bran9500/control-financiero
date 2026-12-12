@@ -195,3 +195,9 @@ Versión 2.7: los extractos en PDF ya no leen como pagos las filas de la tabla d
 
 ### 3.57
 - Gastos fijos **cada 2 semanas** (ej. el mercado): eliges la próxima fecha y la app los pone cada 14 días en las semanas, el calendario y el plan de deudas.
+
+### 3.58
+- "Lo que entra" dice de qué depósitos sale el estimado; si pones tu pago a mano, ya no se cambia solo.
+- El estimado toma el ingreso que más plata deja (el sueldo), no el que más veces aparece.
+- Semanas: el aviso de "baja a mitad de semana" dice qué día y cuándo entra el pago; Revisión propone empezar la semana el día que entra tu sueldo.
+- Plan de deudas más a la vista: arriba en Semanas, primera tarjeta en Inicio y en Más.

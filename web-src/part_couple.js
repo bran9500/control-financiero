@@ -761,10 +761,11 @@ function coupleWeeks(n){
     const days = {};
     ev.ins.forEach(x => { const k = dayISO(x.date); days[k] = (days[k] || 0) + x.amount; });
     ev.outs.forEach(x => { const k = dayISO(x.date); days[k] = (days[k] || 0) - x.amount; });
-    Object.keys(days).sort().forEach(k => { run += days[k]; if(run < low) low = run; });
+    let lowDay = null;
+    Object.keys(days).sort().forEach(k => { run += days[k]; if(run < low){ low = run; lowDay = k; } });
     const startBal = bal;
     bal = Math.round((bal + tin - tout) * 100) / 100;
-    weeks.push({ i, ws, we, ins:ev.ins, outs:ev.outs, tin, tout, start:startBal, end:bal, low });
+    weeks.push({ i, ws, we, ins:ev.ins, outs:ev.outs, tin, tout, start:startBal, end:bal, low, lowDay });
   }
   return weeks;
 }
@@ -809,8 +810,9 @@ function saveCouplePay(){
   const cash = g('cpc-cash');
   if(cash !== ''){ cd.cash = { amount: parseMoney(cash), date: todayISO() }; }
   cd.budget = { me: Math.max(0, parseMoney(g('cpb-me')) || 0), her: Math.max(0, parseMoney(g('cpb-her')) || 0) };
-  cd.pay.me = Object.assign({}, cd.pay.me, { amount: parseMoney(g('cpp-me-amt')) }, cpReadFreq('cpp-me'));
-  cd.pay.her = Object.assign({}, cd.pay.her, { amount: parseMoney(g('cpp-her-amt')) }, cpReadFreq('cpp-her'));
+  const meA = parseMoney(g('cpp-me-amt')), herA = parseMoney(g('cpp-her-amt'));
+  cd.pay.me = Object.assign({}, cd.pay.me, { amount: meA }, cpReadFreq('cpp-me'), { est: meA > 0 ? false : cd.pay.me.est });
+  cd.pay.her = Object.assign({}, cd.pay.her, { amount: herA }, cpReadFreq('cpp-her'), { est: herA > 0 ? false : cd.pay.her.est });
   couplePayEdit = false; coupleSave(); render();
   showToast('Listo. Las semanas se recalcularon.');
 }
@@ -823,7 +825,7 @@ function renderCoupleWeeks(){
   const inc = coupleWeeklyIncome();
   const g = coupleWeekGoal();
   const paySet = inc.total > 0;
-  let html = payCalendarHtml('weeks');
+  let html = `<button class="pick" style="margin-bottom:12px;border-color:var(--accent);" onclick="setTab('cplan')"><span><b>📊 Plan para salir de deudas</b><br><span class="item-meta" style="margin:0;">Mes a mes: a qué deuda va la plata y cuándo se termina cada una</span></span><span class="chevron">›</span></button>` + payCalendarHtml('weeks');
 
   // 1) La meta semanal
   const diff = inc.total - g.perWeek;
@@ -884,7 +886,7 @@ function renderCoupleWeeks(){
           <span>Entra <b style="color:var(--good);">${fmtMoney(w.tin)}</b> · Sale <b>${fmtMoney(w.tout)}</b></span>
           <span>${open ? '▲' : '▼'}</span>
         </div>
-        ${w.low < 0 && w.end >= 0 ? `<div class="item-meta" style="color:var(--warn);">A mitad de semana baja a ${fmtMoney(w.low)}: el pago llega después de un cobro.</div>` : ''}
+        ${w.low < 0 && w.end >= 0 ? `<div class="item-meta" style="color:var(--warn);">El ${w.lowDay ? capFirst(isoToDate(w.lowDay).toLocaleDateString('es-ES', { weekday:'short', day:'numeric' })) : ''} baja a ${fmtMoney(w.low)} porque hay cobros antes de que entre el pago${w.ins.length ? ' (' + w.ins.map(x => capFirst(x.date.toLocaleDateString('es-ES', { weekday:'short', day:'numeric' }))).join(', ') + ')' : ''}. Al final de la semana se recupera.</div>` : ''}
         ${open ? `<div style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--surface-raised);">
           <div class="mini-row" style="font-size:13px;"><span>Empiezan con</span><b>${fmtMoney(w.start)}</b></div>
           ${w.ins.map(line).join('')}${w.outs.map(line).join('')}
@@ -1111,7 +1113,7 @@ function renderCHome(c){
     ${g.low.w && g.low.low < 0 ? `<p class="item-meta" style="color:var(--warn);margin:6px 0 0 0;">Ojo: la semana del ${fmtRange(g.low.w.ws, g.low.w.we)} la cuenta quedaría en ${fmtMoney(g.low.low)}.</p>` : ''}
   </div>`;
 
-  html += payCalendarHtml('home') + aiHomeCard() + planHomeCard();
+  html += planHomeCard() + payCalendarHtml('home') + aiHomeCard();
 
   // 3) Lo que vence: lo tuyo con "Ya lo pagué", lo de ella como lista
   const mineSoon = (c.upcoming || []).filter(u => u.days <= 7);
@@ -1171,7 +1173,7 @@ function renderCMov(){
 function renderCMoreTop(){
   let html = renderAppsBar();
   const pick = (fn, t, sub) => `<button class="pick" style="margin-bottom:10px;" onclick="${fn}"><span><b>${t}</b><br><span class="item-meta" style="margin:0;">${sub}</span></span><span class="chevron">›</span></button>`;
-  html += pick("cGo('plan')", 'Plan de deudas', 'Avalancha o bola de nieve: en qué orden pagar y cuándo quedan libres');
+  html += pick("cGo('plan')", '📊 Plan de deudas', 'Mes a mes: a qué deuda va la plata y cuándo se termina cada una');
   html += pick("cGo('compartidos')", 'Gastos de la casa', 'Qué pone cada uno');
   html += pick("cGo('resumen')", 'El mes de los dos', 'Lo que entra, lo que vence y lo que sobra en un mes');
   html += pick("setTab('home')", 'Mi semana (detalle)', 'La vista anterior con todo: metas, gráficas, historial');

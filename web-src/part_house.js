@@ -44,7 +44,7 @@ function estimatePay(list){
   const L = list.filter(x => (+x.amount || 0) > 50 && isoToDate(x.date) >= from);
   const g = {};
   L.forEach(x => { const k = aiNrm(x.name || '').split(' ').slice(0, 2).join(' '); (g[k] = g[k] || []).push(x); });
-  const best = Object.values(g).sort((a, b) => b.length - a.length || b.reduce((s, x) => s + x.amount, 0) - a.reduce((s, x) => s + x.amount, 0))[0];
+  const best = Object.values(g).filter(l => l.length >= 2).sort((a, b) => b.reduce((s, x) => s + x.amount, 0) - a.reduce((s, x) => s + x.amount, 0))[0];
   if(!best || best.length < 2) return null;
   best.sort((a, b) => a.date.localeCompare(b.date));
   const gaps = best.slice(1).map((x, i) => Math.round((isoToDate(x.date) - isoToDate(best[i].date)) / 86400000)).sort((a, b) => a - b);
@@ -66,7 +66,7 @@ function payAutoUpdate(){
   const mine = bankByCat('income').map(t => ({ date:t.date, amount:+t.amount || 0, name: typeof displayName === 'function' ? displayName(t) : t.desc }));
   if(!(+cd.pay.me.amount > 0) || cd.pay.me.est){
     const e = estimatePay(mine);
-    if(e && (Math.abs((+cd.pay.me.amount || 0) - e.amount) > 0.5 || cd.pay.me.freq !== e.freq)){ cd.pay.me = Object.assign({}, cd.pay.me, { amount:e.amount, freq:e.freq, weekday:e.weekday, anchor:e.anchor, day:e.day, est:true }); ch = true; }
+    if(e && (Math.abs((+cd.pay.me.amount || 0) - e.amount) > 0.5 || cd.pay.me.freq !== e.freq)){ cd.pay.me = Object.assign({}, cd.pay.me, { amount:e.amount, freq:e.freq, weekday:e.weekday, anchor:e.anchor, day:e.day, est:true, src:e.name + ' · ' + e.n + ' depósitos' }); ch = true; }
   }
   if(cd.pay.her.est !== false){
     const hers = (cd.txs || []).filter(t => t.category === 'income').map(t => ({ date:t.date, amount:+t.amount || 0, name:t.desc || '' }));
@@ -176,6 +176,11 @@ function aiIssuesExtra(add){
     add('bad', `${d.name}: atraso de $3,000 con $500 el 15`, `En la app dice ${fmtMoney(+d.balance)} y ${myDebtWhen(d)}. Me dijiste que el atraso es $3,000 y que pagas $500 el 15 de diciembre, enero y febrero (aparte de los $236 semanales).`, `hhChildSupport('${d.id}')`, 'Poner $3,000 y los 3 pagos de $500', 'cs3000:' + d.id);
   });
   if(aiCoupleOn()){
+    const pm = coupleData().pay.me, ws = (typeof prefs !== 'undefined' && prefs.weekStart != null) ? prefs.weekStart : 1;
+    if((+pm.amount || 0) > 0 && pm.freq === 'week' && pm.weekday != null && +pm.weekday !== ws && !aiDismissed('wkstart:' + pm.weekday))
+      add('warn', `Tu pago entra los ${WEEKDAYS[pm.weekday]}, pero tu semana empieza el ${WEEKDAYS[ws]}`, 'Por eso en Semanas sale que "a mitad de semana baja": los cobros caen antes que tu pago. Si la semana empieza el día que entra la plata, se ve más claro.', `prefs.weekStart=${pm.weekday};savePrefs();render();showToast('Tu semana ahora empieza el ${WEEKDAYS[pm.weekday]}.')`, 'Empezar la semana el ' + WEEKDAYS[pm.weekday], 'wkstart:' + pm.weekday);
+  }
+  if(aiCoupleOn()){
     const rent = ex.find(e => /renta|rent\b|arriendo/i.test(e.name));
     if(rent && (+rent.amount || 0) < 1200 && !aiDismissed('rent1200:' + rent.id)) add('warn', `Renta: ${fmtMoney(+rent.amount)}`, 'Ahora la renta es de los dos ($1,200 al mes). Si es así, actualízala para que no falte en las cuentas.', `hhSetExpense('${rent.id}',{amount:1200,owner:'ambos'})`, 'Poner $1,200', 'rent1200:' + rent.id);
   }
@@ -216,7 +221,7 @@ function renderHousehold(){
   const dTot = debts.reduce((s, d) => s + (+d.balance || 0), 0), eMon = ex.reduce((s, e) => s + expenseMonthly(e), 0);
   const dot = o => `<i class="own-dot" style="background:${ownerColor(o === 'yo' ? 'yo' : o)};"></i>`;
   const tag = o => aiCoupleOn() ? `<span class="item-meta" style="margin-left:4px;">${dot(o)}${escapeAttr(ownerName(o))}</span>` : '';
-  const payRow = (p, name) => `<div class="mini-row"><span>${name}</span><b>${(+p.amount || 0) > 0 ? fmtMoney(+p.amount) + ' · ' + itemWhen(p) + (p.est ? ' <span style="color:var(--ink-faint)">(estimado)</span>' : '') : 'Sin anotar'}</b></div>`;
+  const payRow = (p, name) => `<div class="mini-row"><span>${name}</span><b>${(+p.amount || 0) > 0 ? fmtMoney(+p.amount) + ' · ' + itemWhen(p) + (p.est ? ' <span style="color:var(--ink-faint)">(estimado)</span>' : '') : 'Sin anotar'}</b></div>${p.est && p.src ? `<p class="item-meta" style="margin:0 0 4px 0;">Sale de: ${escapeAttr(p.src)}. Si no es tu sueldo o el monto no cuadra, toca Cambiar y pon el real.</p>` : ''}`;
   let html = renderNamesCard(false);
   html += `<div class="card">
     <div class="card-head"><div><p class="card-title">Lo que entra</p><p class="card-sub">Todo cae en la misma cuenta</p></div><button class="card-link" onclick="goCouplePay()">Cambiar</button></div>
