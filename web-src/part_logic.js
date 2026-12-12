@@ -380,12 +380,12 @@ function debtExtra(extra, monthlyPayment){
            monthlyPayment: week ? Math.round(wp * 4.345 * 100) / 100 : parseMoney(monthlyPayment) };
 }
 function addDebt(name, balance, rate, dueDate, monthlyPayment, extra){
-  data.debts.push({id:'d'+Date.now(), name, balance:parseMoney(balance), rate:parseMoney(rate)||0, dueDate, ...debtExtra(extra, monthlyPayment), createdAt: todayISO()});
+  data.debts.push({id:'d'+Date.now(), name, balance:parseMoney(balance), rate:parseMoney(rate)||0, dueDate, ...debtExtra(extra, monthlyPayment), createdAt: todayISO(), owner: formOwner('debt-owner') || 'yo'});
   saveData(); render();
 }
 function updateDebt(id, name, balance, rate, dueDate, monthlyPayment, extra){
   const idx = data.debts.findIndex(d=>d.id===id);
-  if(idx>-1) data.debts[idx] = {...data.debts[idx], name, balance:parseMoney(balance), rate:parseMoney(rate)||0, dueDate, ...debtExtra(extra || data.debts[idx], monthlyPayment)};
+  if(idx>-1) data.debts[idx] = {...data.debts[idx], name, balance:parseMoney(balance), rate:parseMoney(rate)||0, dueDate, ...debtExtra(extra || data.debts[idx], monthlyPayment), owner: formOwner('debt-owner') || data.debts[idx].owner || 'yo'};
   saveData(); render();
 }
 // ---- Gastos fijos ----
@@ -419,13 +419,13 @@ function mergeExactTwins(){
 function addExpense(name, amount, dueDay, freq, weekday){
   const twin = sameNameItem(name);
   if(twin){ showToast(`Ya tienes "${twin.item.name}" en ${twin.type==='debt'?'Deudas':'Gastos fijos'}. Edítalo ahí en vez de crearlo otra vez.`); startEdit(twin.type==='debt'?'debts':'expenses', twin.item.id); return; }
-  data.expenses.push({id:'e'+Date.now(), name, amount:parseMoney(amount), dueDay:Number(dueDay)||1, freq: freq==='week'?'week':'month', weekday: Number(weekday)});
+  data.expenses.push({id:'e'+Date.now(), name, amount:parseMoney(amount), dueDay:Number(dueDay)||1, freq: freq==='week'?'week':'month', weekday: Number(weekday), owner: formOwner('exp-owner') || 'yo'});
   saveData(); render();
 }
 
 function updateExpense(id, name, amount, dueDay, freq, weekday){
   const idx = data.expenses.findIndex(e=>e.id===id);
-  if(idx>-1) data.expenses[idx] = {...data.expenses[idx], name, amount:parseMoney(amount), dueDay:Number(dueDay)||1, freq: freq==='week'?'week':'month', weekday: Number(weekday)};
+  if(idx>-1) data.expenses[idx] = {...data.expenses[idx], name, amount:parseMoney(amount), dueDay:Number(dueDay)||1, freq: freq==='week'?'week':'month', weekday: Number(weekday), owner: formOwner('exp-owner') || data.expenses[idx].owner || 'yo'};
   saveData(); render();
 }
 

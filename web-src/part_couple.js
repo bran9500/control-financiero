@@ -54,7 +54,7 @@ function setCoupleSeg(s){ if(coupleIsMain()){ cGo(s); return; } coupleSeg = s; c
 function coupleDebts(){
   const cd = coupleData();
   const mine = (data.debts || []).filter(d => (d.balance || 0) > 0.004).map(d => ({
-    id:'m:'+d.id, srcId:d.id, owner:'yo', name:d.name, balance:+d.balance || 0, rate:+d.rate || 0,
+    id:'m:'+d.id, srcId:d.id, owner:ownerOf(d), name:d.name, balance:+d.balance || 0, rate:+d.rate || 0,
     min:myDebtMin(d), excluded: !!cd.excludeMine[d.id] }));
   const hers = (cd.debts || []).filter(d => (d.balance || 0) > 0.004).map(d => ({
     id:'p:'+d.id, srcId:d.id, owner: d.owner === 'ambos' ? 'ambos' : 'ella', name:d.name, balance:+d.balance || 0,
@@ -1033,7 +1033,7 @@ function setCoupleHome(on){ prefs.coupleHome = !!on; savePrefs(); render(); show
 //  APP EN PAREJA, SIMPLE: Inicio · Semanas · Personas · Movimientos · Más
 //  (se activa cuando la parte en pareja está configurada)
 // =====================================================================
-let peopleSeg = 'yo';
+let peopleSeg = 'hogar';
 // Pantallas de detalle que siguen existiendo y la pestaña de abajo a la que pertenecen.
 const C_PARENT = { home:'couple', debts:'people', import:'cmov', mov:'cmov', cplan:'more', ccasa:'more', csum:'more', fx:'more' };
 function cActiveParent(){ return C_PARENT[activeTab] || activeTab; }
@@ -1111,7 +1111,7 @@ function renderCHome(c){
     ${g.low.w && g.low.low < 0 ? `<p class="item-meta" style="color:var(--warn);margin:6px 0 0 0;">Ojo: la semana del ${fmtRange(g.low.w.ws, g.low.w.we)} la cuenta quedaría en ${fmtMoney(g.low.low)}.</p>` : ''}
   </div>`;
 
-  html += payCalendarHtml('home') + aiHomeCard();
+  html += payCalendarHtml('home') + aiHomeCard() + planHomeCard();
 
   // 3) Lo que vence: lo tuyo con "Ya lo pagué", lo de ella como lista
   const mineSoon = (c.upcoming || []).filter(u => u.days <= 7);

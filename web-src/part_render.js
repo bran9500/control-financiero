@@ -35,6 +35,7 @@ function render(){
   }
 
   if(needsOnboarding()){ app.innerHTML = previewBanner() + renderOnboarding(); return; }
+  try{ householdMerge(); payAutoUpdate(); }catch(e){ console.log(e); }
   const c = computeAll();
   let body = '';
   if(activeTab === 'home') body = renderHome(c);
@@ -45,9 +46,9 @@ function render(){
   else if(activeTab === 'help') body = renderHelpPage();
   else if(activeTab === 'couple') body = coupleIsMain() ? renderCHome(c) : renderCoupleTab();
   else if(activeTab === 'cweeks') body = renderCoupleWeeks();
-  else if(activeTab === 'people') body = renderCPeople();
+  else if(activeTab === 'people') body = renderHousehold();
   else if(activeTab === 'cmov') body = renderCMov();
-  else if(activeTab === 'cplan') body = renderCouplePlan();
+  else if(activeTab === 'cplan') body = renderDebtPlan();
   else if(activeTab === 'ccasa') body = renderCoupleShared();
   else if(activeTab === 'csum') body = renderCoupleSummary();
   else if(activeTab === 'ai') body = renderAiTab();
@@ -80,7 +81,7 @@ function renderTopbar(){
 function renderTabbar(){
   const cm = typeof coupleIsMain === 'function' && coupleIsMain();
   const tabs = cm
-    ? [['couple','Inicio','home'],['cweeks','Semanas','calendar'],['people','Personas','couple'],['cmov','Movimientos','mov'],['more','Más','more']]
+    ? [['couple','Inicio','home'],['cweeks','Semanas','calendar'],['people','Deudas y gastos','couple'],['cmov','Movimientos','mov'],['more','Más','more']]
     : [['home','Inicio','home'],['mov','Movimientos','mov'],['debts','Deudas','debts'],['import','Subir extracto','import'],['more','Más','more']];
   const cur = cm ? cActiveParent() : activeTab;
   return `<nav class="tabbar">${tabs.map(([k,l,ic]) => `
@@ -117,7 +118,7 @@ function renderHome(c){
     </div>`;
   }
 
-  html += payCalendarHtml('home') + aiHomeCard();
+  html += payCalendarHtml('home') + aiHomeCard() + planHomeCard();
 
   // Tarjeta principal + próximas semanas
   const pct = c.need > 0 ? Math.max(0, Math.min(1, c.availableThisWeek / c.need)) : 1;
@@ -576,12 +577,14 @@ function debtsBody(){
         <div class="field"><label>Pago mensual (0 si no hay)</label><input type="text" inputmode="decimal" id="debt-payment" placeholder="0.00" value="${editingDebt?editingDebt.monthlyPayment:''}"></div>
         <div class="field"><label>Día de pago (1 a 31)</label><input type="number" inputmode="numeric" min="1" max="31" id="debt-day" placeholder="Ej: 26" value="${editingDebt&&editingDebt.dueDate?isoToDate(editingDebt.dueDate).getDate():''}"></div>
       </div>`}
+      ${ownerSelect('debt-owner', editingDebt && editingDebt.owner)}
       <label class="chk-row" style="display:flex;gap:10px;align-items:center;margin:4px 0 10px 0;font-size:14px;"><input type="checkbox" id="debt-flex" ${editingDebt&&editingDebt.flexible?'checked':''} style="width:20px;height:20px;"> Flexible: se puede mover o saltar si no alcanza</label>
       <p class="item-meta">Los pagos que conectes desde el banco se restan solos del saldo.</p>
       <div class="field-row">
         <button class="btn btn-primary" onclick="submitDebt()">${editingDebt?'Guardar cambios':'Añadir deuda'}</button>
         <button class="btn" onclick="${editingDebt?'cancelEdit()':"toggleFormOpen('debts')"}">Cancelar</button>
       </div>
+      ${editingDebt ? editDeleteHtml('debts', editingDebt.id, 'deuda') : ''}
     </div>` : `<button class="add-toggle-btn" id="edit-anchor-debts" onclick="toggleFormOpen('debts')">+ Añadir deuda</button>`}`;
 }
 
@@ -625,10 +628,12 @@ function expensesBody(){
       <div class="field" id="exp-day-wrap" style="display:${ef==='week'?'none':'flex'};"><label>Día del mes que vence</label><input type="number" id="exp-day" min="1" max="31" placeholder="1-31" value="${editingExpense?editingExpense.dueDay:''}"></div>
       <div class="field" id="exp-wd-wrap" style="display:${ef==='week'?'flex':'none'};"><label>Día de la semana</label>
         <select id="exp-weekday">${WEEKDAYS.map((w,k) => `<option value="${k}" ${(editingExpense ? (editingExpense.weekday ?? 5) : 5)===k?'selected':''}>${capFirst(w)}</option>`).join('')}</select></div>
+      ${ownerSelect('exp-owner', editingExpense && editingExpense.owner)}
       <div class="field-row">
         <button class="btn btn-primary" onclick="submitExpense()">${editingExpense?'Guardar cambios':'Añadir gasto'}</button>
         <button class="btn" onclick="${editingExpense?'cancelEdit()':"toggleFormOpen('expenses')"}">Cancelar</button>
       </div>
+      ${editingExpense ? editDeleteHtml('expenses', editingExpense.id, 'gasto') : ''}
     </div>` : `<button class="add-toggle-btn" id="edit-anchor-expenses" onclick="toggleFormOpen('expenses')">+ Añadir gasto fijo</button>`}
     <p class="item-meta" style="margin-top:12px;">Los pagos del banco que marques como "Gasto fijo" se conectan aquí. La app te avisa 2 días antes y el mismo día de cada vencimiento.</p>`;
 }

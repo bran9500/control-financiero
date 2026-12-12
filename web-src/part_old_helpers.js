@@ -100,6 +100,7 @@ function submitHormiga(){
 }
 function submitDebt(){
   const name = document.getElementById('debt-name').value;
+  if(!name.trim() && editingItem && editingItem.kind === 'debts'){ confirmingDeleteId = editingItem.id; render(); showToast('Sin nombre no se puede guardar. ¿Quieres borrarla? Confirma abajo.'); return; }
   const balance = document.getElementById('debt-balance').value;
   const rate = document.getElementById('debt-rate').value;
   const payment = document.getElementById('debt-payment').value;
@@ -130,6 +131,7 @@ function submitDebt(){
 }
 function submitExpense(){
   const name = document.getElementById('exp-name').value;
+  if(!name.trim() && editingItem && editingItem.kind === 'expenses'){ confirmingDeleteId = editingItem.id; render(); showToast('Sin nombre no se puede guardar. ¿Quieres borrarlo? Confirma abajo.'); return; }
   const amount = document.getElementById('exp-amount').value;
   const freq = document.getElementById('exp-freq').value;
   const day = document.getElementById('exp-day') ? document.getElementById('exp-day').value : 1;

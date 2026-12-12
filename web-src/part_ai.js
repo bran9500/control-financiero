@@ -76,7 +76,8 @@ function calItems(s, e){
     if(o.kind === 'debt'){ const dt = (data.debts || []).find(x => x.id === o.refId); if(!dt || (+dt.balance || 0) <= 0.004) return; }
     const d = new Date(o.date); d.setHours(0,0,0,0);
     const paid = o.remaining <= 0.004;
-    out.push({ date:d, name:o.name, amount:o.amount, left: paid ? 0 : o.remaining, st: paid ? 'paid' : d < t0 ? 'late' : 'due', who:'yo', kind:o.kind, ref:o.refId, key:o.key });
+    const src = o.kind === 'debt' ? (data.debts || []).find(x => x.id === o.refId) : (data.expenses || []).find(x => x.id === o.refId);
+    out.push({ date:d, name:o.name, amount:o.amount, left: paid ? 0 : o.remaining, st: paid ? 'paid' : d < t0 ? 'late' : 'due', who:ownerOf(src), kind:o.kind, ref:o.refId, key:o.key });
   });
   if(aiCoupleOn()){
     const cd = coupleData();
@@ -136,7 +137,7 @@ function payCalendarHtml(ctx){
   const whoTag = w => aiCoupleOn() ? `<span class="who">${w === 'yo' ? aiEsc(myName()) : w === 'ella' ? aiEsc(partnerName()) : 'Los dos'}</span>` : '';
   const stTxt = x => x.st === 'paid' ? '<span style="color:var(--good)">Pagado</span>' : x.st === 'late' ? `<span style="color:${CAL_COL.late}">Venció · falta ${fmtMoney(x.left)}</span>` : x.st === 'in' ? `<span style="color:var(--good)">+${fmtMoney(x.amount)}</span>` : x.st === 'past' ? fmtMoney(x.amount) : `<span style="color:var(--warn)">${fmtMoney(x.left)}</span>`;
   const tot = items.filter(x => x.st === 'due' || x.st === 'late').reduce((a, x) => a + x.left, 0);
-  const list = sel.length ? sel.map(x => `<div class="cal-row" ${x.who === 'yo' && (x.kind === 'debt' || x.kind === 'expense') ? `onclick="goToItem('${x.kind}','${x.ref}')"` : ''}>
+  const list = sel.length ? sel.map(x => `<div class="cal-row" ${(x.kind === 'debt' || x.kind === 'expense') ? `onclick="goToItem('${x.kind}','${x.ref}')"` : ''}>
       <span>${aiEsc(x.name)}${whoTag(x.who)}</span><b class="num">${stTxt(x)}</b></div>`).join('')
     : `<p class="item-meta" style="margin:8px 0 0 0;">Nada que pagar este día.</p>`;
   return `<div class="card" data-k="cal-${ctx}">
@@ -153,7 +154,7 @@ function payCalendarHtml(ctx){
 // ---------------------------------------------------------------- REVISIÓN (incongruencias)
 function aiIssues(){
   const out = [];
-  const add = (lvl, t, d, fix, fixLabel) => out.push({ lvl, t, d, fix, fixLabel });
+  const add = (lvl, t, d, fix, fixLabel, key, extra) => out.push({ lvl, t, d, fix, fixLabel, key, extra });
   const t0 = calToday();
   (data.debts || []).forEach(dt => {
     const bal = +dt.balance || 0; if(bal <= 0.004) return;
@@ -183,13 +184,14 @@ function aiIssues(){
     const k = o.kind + o.refId, L = late[k] = late[k] || { o, n:0, sum:0, dates:[] };
     L.n++; L.sum += o.remaining; L.dates.push(fmtShortDate(dayISO(o.date)));
   });
-  Object.values(late).forEach(({ o, n, sum, dates }) => add('bad', `Venció sin pago registrado: ${o.name.replace(/ \(pago programado\)$/, '')}`,
-    `${n > 1 ? n + ' veces (' + dates.join(', ') + ')' : 'Era el ' + dates[0]}, faltan ${fmtMoney(sum)}. Si ya lo pagaste en efectivo u otra cuenta, márcalo con "Ya lo pagué"; si el extracto aún no llega, súbelo.`,
-    o.kind === 'debt' || o.kind === 'expense' ? `goToItem('${o.kind}','${o.refId}')` : null, 'Ver'));
-  // Nombres repetidos
-  const seen = {};
-  (data.debts || []).filter(d => (+d.balance || 0) > 0.004).concat(data.expenses || []).forEach(x => { const k = aiNrm(x.name); if(!k) return; (seen[k] = seen[k] || []).push(x); });
-  Object.values(seen).filter(l => l.length > 1).forEach(l => add('warn', `"${l[0].name}" está ${l.length} veces`, 'Puede estar contándose doble. Si son planes distintos, ponles nombres distintos (ej. "Amazon · plan $74").', null));
+  const LL = Object.values(late);
+  if(LL.length){
+    const tot = LL.reduce((s, x) => s + x.sum, 0);
+    add('bad', `${LL.length} pago${LL.length > 1 ? 's' : ''} vencido${LL.length > 1 ? 's' : ''} sin registrar (${fmtMoney(tot)})`,
+      'Si ya los pagaste, sube el extracto o la captura del banco y se marcan solos; si los pagaste en efectivo, usa "Ya lo pagué".', "setTab('import')", 'Subir extracto', null,
+      `<div style="margin-top:6px;">${LL.map(({ o, n, sum, dates }) => `<div class="mini-row" style="padding:5px 0;"><span>${escapeAttr(o.name.replace(/ \(pago programado\)$/, ''))} <span class="item-meta">${dates.join(', ')}</span></span><b>${fmtMoney(sum)}</b></div>`).join('')}</div>`);
+  }
+  try{ aiIssuesExtra(add); }catch(e){ console.log('aiIssuesExtra', e); }
   // Saldo viejo
   const st = data.settings || {};
   if(st.balanceDay){ const days = Math.round((t0 - isoToDate(st.balanceDay)) / 86400000); if(days > 10) add('info', `Tu saldo no se actualiza hace ${days} días`, 'Sube el extracto o una captura del banco para que las semanas salgan bien.', "setTab('import')", 'Subir extracto'); }
@@ -210,7 +212,7 @@ function aiIssues(){
 function aiIssuesHtml(list, max){
   const ic = { bad:'🔴', warn:'🟡', info:'ℹ️' };
   const show = max ? list.slice(0, max) : list;
-  return show.map(x => `<div class="ai-iss"><i>${ic[x.lvl]}</i><span><b>${aiEsc(x.t)}</b>${x.d ? '<br><span class="item-meta" style="font-size:12.5px;">' + aiEsc(x.d) + '</span>' : ''}${x.fix ? `<button class="fix" onclick="${x.fix}">${x.fixLabel || 'Arreglar'}</button>` : ''}</span></div>`).join('')
+  return show.map(x => `<div class="ai-iss"><i>${ic[x.lvl]}</i><span><b>${aiEsc(x.t)}</b>${x.d ? '<br><span class="item-meta" style="font-size:12.5px;">' + aiEsc(x.d) + '</span>' : ''}${x.extra || ''}<span style="display:flex;gap:14px;flex-wrap:wrap;">${x.fix ? `<button class="fix" onclick="${x.fix}">${x.fixLabel || 'Arreglar'}</button>` : ''}${x.key && x.lvl !== 'bad' ? `<button class="fix" style="color:var(--ink-faint);" onclick="aiDismiss('${x.key}')">Está bien así</button>` : x.key ? `<button class="fix" style="color:var(--ink-faint);" onclick="aiDismiss('${x.key}')">No aplica</button>` : ''}</span></span></div>`).join('')
     + (max && list.length > max ? `<button class="btn btn-block" style="margin-top:10px;" onclick="setTab('ai')">Ver las ${list.length}</button>` : '');
 }
 function aiHomeCard(){
@@ -388,14 +390,15 @@ function aiContext(){
   const ctx = {
     hoy: dayISO(t0), dia_semana: WEEKDAYS[t0.getDay()], moneda: 'USD', yo: myName ? myName() : '',
     frecuencia_de_pago: PL().label, saldo_banco: r2(st.currentBalance), saldo_actualizado: st.balanceDay || null,
-    deudas: (data.debts || []).map(d => ({ id:d.id, nombre:d.name, saldo:r2(d.balance), interes_pct:+d.rate || 0, frecuencia:d.payFreq === 'week' ? 'semanal' : 'mensual',
+    deudas: (data.debts || []).map(d => ({ id:d.id, nombre:d.name, de: ownerName(ownerOf(d)), saldo:r2(d.balance), interes_pct:+d.rate || 0, frecuencia:d.payFreq === 'week' ? 'semanal' : 'mensual',
       cuota: d.payFreq === 'week' ? r2(d.weeklyPayment) : r2(d.monthlyPayment), dia: d.payFreq === 'week' ? WEEKDAYS[d.weekday ?? 5] : (d.dueDate ? isoToDate(d.dueDate).getDate() : null),
       pagos_programados:(d.schedule || []).map(s => [s.date, r2(s.amount)]) })),
-    gastos_fijos: (data.expenses || []).map(e => ({ nombre:e.name, monto:r2(e.amount), cuando:expenseWhen(e) })),
+    gastos_fijos: (data.expenses || []).map(e => ({ nombre:e.name, de: ownerName(ownerOf(e)), monto:r2(e.amount), cuando:expenseWhen(e) })),
     proximos_90_dias: calItems(addDays(t0, -14), addDays(t0, 90)).map(x => [dayISO(x.date), x.name, x.who, x.st === 'in' ? r2(x.amount) : r2(x.left || x.amount), { paid:'pagado', late:'vencido', due:'pendiente', past:'pasó', in:'ingreso' }[x.st]]),
     revision: aiIssues().map(x => x.t + (x.d ? ' — ' + x.d : '')),
     banco_ultimos_60_dias: bankList().filter(t => isoToDate(t.date) >= addDays(t0, -60)).slice(-250).map(t => [t.date, (typeof displayName === 'function' ? displayName(t) : t.desc).slice(0, 40), t.dir === 'in' ? r2(t.amount) : -r2(t.amount), t.category || ''])
   };
+  try{ ctx.plan_de_deudas = planSummaryForAI(); }catch(e){}
   try{ const c = computeAll(); ctx.periodo_actual = { necesita: r2(c.need), entro: r2(c.incomeThisWeek), disponible: r2(c.availableThisWeek), falta_ganar: r2(c.shortfall), con_saldo_falta: r2(c.realGap) }; }catch(e){}
   if(aiCoupleOn()){
     const cd = coupleData();
