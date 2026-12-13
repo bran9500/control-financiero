@@ -108,6 +108,9 @@ function native(fn){ return window.Android && typeof Android[fn] === 'function';
 function cm(n){ const a = Math.abs(n); if(a >= 1e6) return '$' + (a/1e6).toFixed(a >= 1e8 ? 0 : 2) + 'M'; if(a >= 1e5) return '$' + (a/1e3).toFixed(1) + 'k'; if(a >= 1e3) return '$' + Math.round(a).toLocaleString('en-US'); return '$' + a.toFixed(2); }
 function fmtPct(v){ return (Math.round(v * 100) / 100).toString() + '%'; }
 function r2(n){ return Math.round(n * 100) / 100; }
+// primera operación: entrada × (1+2+4+…) = % del día, doblando en cada martingala
+function mgN(p){ return p.mg == null ? 4 : p.mg; }
+function firstTrade(bal, p){ const n = mgN(p), units = Math.pow(2, n + 1) - 1, risk = bal * p.pct / 100; return { e: Math.floor(risk / units * 100) / 100, risk, n, units }; }
 
 function defaultPlan(){ return { id: 'p' + Date.now(), name: 'A por 100 victorias', start: 50, pct: 9, goal: 100, events: [] }; }
 let st = load();
@@ -207,7 +210,7 @@ function saveResult(){
 }
 function closeSheet(){ document.getElementById('sheet-root').innerHTML = ''; }
 function openSettings(isNew){
-  const p = isNew ? { name:'', start:50, pct:9, goal:100 } : plan();
+  const p = isNew ? { name:'', start:50, pct:9, goal:100, mg:4 } : plan();
   document.getElementById('sheet-root').innerHTML = `<div class="overlay" onclick="if(event.target===this)closeSheet()"><div class="sheet">
     <p class="card-title">${isNew ? 'Plan nuevo' : 'Editar plan'}</p>
     <label class="f">Nombre</label>
@@ -216,6 +219,7 @@ function openSettings(isNew){
       <div><label class="f">Capital inicial</label><input type="number" id="s-start" inputmode="decimal" step="0.01" value="${p.start}"></div>
       <div><label class="f">% por victoria</label><input type="number" id="s-pct" inputmode="decimal" step="0.1" value="${p.pct}"></div>
       <div><label class="f">Meta (victorias)</label><input type="number" id="s-goal" inputmode="numeric" step="1" value="${p.goal}"></div>
+      <div><label class="f">Martingalas</label><input type="number" id="s-mg" inputmode="numeric" step="1" min="0" max="8" value="${mgN(p)}"></div>
     </div>
     <p class="faint" style="margin:10px 0 0 0;" id="s-preview"></p>
     <div class="row" style="margin-top:14px;"><button class="btn" onclick="closeSheet()">Cancelar</button><button class="btn btn-solid" onclick="saveSettings(${isNew?'true':'false'})">${isNew ? 'Crear' : 'Guardar'}</button></div>
@@ -233,8 +237,9 @@ function saveSettings(isNew){
   const start = parseFloat(document.getElementById('s-start').value), pct = parseFloat(document.getElementById('s-pct').value), goal = parseInt(document.getElementById('s-goal').value);
   if(!(start > 0) || !(pct > 0) || !(goal > 0)){ toast('Revisa los valores: deben ser mayores que 0'); return; }
   if(goal > 1000){ toast('La meta máxima es 1,000 victorias'); return; }
-  if(isNew){ const p = { id:'p'+Date.now(), name, start, pct, goal, events:[] }; st.plans.push(p); st.cur = p.id; }
-  else { Object.assign(plan(), { name, start, pct, goal }); }
+  const mg = Math.max(0, Math.min(8, parseInt(document.getElementById('s-mg').value) || 0));
+  if(isNew){ const p = { id:'p'+Date.now(), name, start, pct, goal, mg, events:[] }; st.plans.push(p); st.cur = p.id; }
+  else { Object.assign(plan(), { name, start, pct, goal, mg }); }
   save(); closeSheet(); render();
 }
 function deletePlan(){ if(!confirm('¿Borrar este plan y su historial?')) return; st.plans = st.plans.filter(p => p.id !== st.cur); st.cur = st.plans[0].id; save(); closeSheet(); render(); }
@@ -308,6 +313,10 @@ function render(){
           <div><div class="v" style="color:var(--good);">${money(nxt.int)}</div><div class="l">${p.pct}%</div></div><div class="arrow">=</div>
           <div><div class="v">${money(nxt.fin)}</div><div class="l">quedas en</div></div>
         </div>
+        ${(() => { const f = firstTrade(nxt.usd, p); return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 12px 0;padding:10px 12px;border-radius:12px;background:rgba(111,169,138,.12);">
+          <div><div class="faint" style="margin:0;">Primera operación</div><div class="faint" style="margin:0;font-size:12px;">${f.n} martingala${f.n===1?'':'s'} doblando · cadena = ${p.pct}% (${money(f.risk)})</div></div>
+          <div class="num" style="font-size:24px;font-weight:700;color:${f.e < 1 ? 'var(--warn)' : 'var(--good)'};">${money(f.e)}</div></div>
+          ${f.e < 1 ? `<p class="faint" style="margin:-6px 0 12px 0;color:var(--warn);">Menos del mínimo de $1: quita una martingala o espera a que crezca la cuenta.</p>` : ''}`; })()}
         <div class="row"><button class="btn" onclick="openResult()">Otro resultado</button><button class="btn btn-solid" style="flex:1.4;" onclick="win()">✓ Gané ${p.pct}%</button></div>`
       : `<p class="card-title">¡Meta cumplida! 🎉</p><p class="muted">Llegaste a ${p.goal} victorias con ${money(c.bal)}. Crea un plan nuevo o súbele la meta.</p>`}
       <div class="progress" style="margin-top:14px;"><span style="width:${pct.toFixed(1)}%"></span></div>
