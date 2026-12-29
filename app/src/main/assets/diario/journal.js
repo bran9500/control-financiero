@@ -7,12 +7,12 @@ const JTAGS = ['😴 Cansado', '😤 Ganas de recuperar', '😌 Tranquilo', '⏱
 const MIN_FIND = 100;            // operaciones para mostrar "lo mejor y lo peor"
 const MIN_BUCKET = 20;           // operaciones mínimas en cada hallazgo
 let J = jLoad();
-let jView = 'res', jRange = 'all', jFile = null;
+let jView = 'plan', jRange = 'all', jFile = null;
 
 function jLoad(){
   try{
     const o = JSON.parse(localStorage.getItem(JKEY) || 'null');
-    if(o) return { trades: o.trades || [], imports: o.imports || [], flows: o.flows || [], days: o.days || {}, cfg: Object.assign({}, JDEF, o.cfg || {}) };
+    if(o) return { trades: o.trades || [], imports: o.imports || [], flows: o.flows || [], days: o.days || {}, plan: o.plan || null, cfg: Object.assign({}, JDEF, o.cfg || {}) };
   }catch(e){}
   return { trades: [], imports: [], flows: [], days: {}, cfg: Object.assign({}, JDEF) };
 }
@@ -121,7 +121,7 @@ function jImport(files){
       jSave();
       if(errs.length && !added) toast(errs[0]);
       else toast(`Listo: ${added} operaciones nuevas` + (dup ? ` · ${dup} ya estaban` : ''));
-      jView = 'res'; render(); scrollTo(0, 0);
+      jView = pGet() && Object.keys(J.plan.weeks).length ? 'plan' : 'res'; render(); scrollTo(0, 0);
       const al = jAlerts(jStats()); if(al.length) setTimeout(() => toast(al[0].replace(/<[^>]+>/g, '')), 2400);
     });
 }
@@ -292,7 +292,7 @@ function jFindings(S){
 
 // ---------- pantallas ----------
 function jSeg(){
-  const T = [['res', 'Resumen'], ['des', 'Desglose'], ['mg', 'Martingala'], ['dias', 'Días'], ['datos', 'Datos']];
+  const T = [['plan', 'Plan'], ['res', 'Resumen'], ['des', 'Desglose'], ['mg', 'Martingala'], ['dias', 'Días'], ['datos', 'Datos']];
   return `<div class="seg">${T.map(([k, l]) => `<button class="${jView === k ? 'on' : ''}" onclick="jView='${k}';render();scrollTo(0,0)">${l}</button>`).join('')}</div>`;
 }
 function jRangeChips(){
@@ -304,12 +304,13 @@ function renderJournal(){
     <div class="topbar"><div><p class="page-title">Journal</p><p class="sub">Tu historial de Pocket Option, analizado</p></div>
     <button class="icon-btn" onclick="jPick()" aria-label="Subir historial">⬆</button></div>`;
   if(!J.trades.length){
-    return h + `<div class="card"><p class="card-title">Sube tu historial</p>
+    return h + pCardHtml() + `<div class="card"><p class="card-title">Sube tu historial</p>
       <p class="muted">En Pocket Option: <b>Historial → Operaciones</b> → exportar (archivo <b>.xlsx</b>). Súbelo aquí y la app te saca win rate, rachas, drawdown, martingala, mejores horas y activos, y lo que te está costando plata.</p>
       <button class="btn btn-solid btn-block" style="margin-top:12px;" onclick="jPick()">Subir historial (XLS)</button>
       <p class="faint" style="margin:10px 0 0 0;">Puedes subir varios archivos: las operaciones repetidas no se cuentan dos veces.</p></div>`;
   }
   h += jSeg();
+  if(jView === 'plan') return h + pCardHtml();
   if(jView !== 'datos') h += jRangeChips();
   if(jView === 'datos') return h + jDatosHtml();
   const S = jStats();
@@ -591,4 +592,4 @@ function jAddFlow(type){
   J.flows.push({ id: 'f' + Date.now().toString(36), type, amt: r2(amt), date, note }); jSave(); render(); toast(type === 'dep' ? 'Depósito anotado' : 'Retiro anotado');
 }
 function jDelFlow(id){ if(!sure('jf' + id, 'Toca otra vez para borrarlo')) return; J.flows = J.flows.filter(x => x.id !== id); jSave(); render(); }
-function jWipe(){ if(!sure('jwipe', 'Toca otra vez para borrar TODO el journal')) return; J = { trades: [], imports: [], flows: [], days: {}, cfg: J.cfg }; jSave(); render(); toast('Journal borrado'); }
+function jWipe(){ if(!sure('jwipe', 'Toca otra vez para borrar TODO el journal')) return; J = { trades: [], imports: [], flows: [], days: {}, plan: J.plan, cfg: J.cfg }; jSave(); render(); toast('Journal borrado'); }

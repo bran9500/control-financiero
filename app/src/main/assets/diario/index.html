@@ -100,6 +100,7 @@
 <script src="../theme.js"></script>
 <script src="../sheetjs/xlsx.core.min.js"></script>
 <script src="journal.js"></script>
+<script src="plan.js"></script>
 <script>
 const NA = !!(window.Android && Android.goHome);
 const KEY = 'diario-data';
@@ -542,6 +543,11 @@ function openDay(day){ sheet = { type: 'day', day }; renderSheet(); }
 function renderSheet(){
   const el = document.getElementById('sheet');
   if(!sheet){ el.innerHTML = ''; return; }
+  if(sheet.type === 'pday'){
+    el.innerHTML = `<div class="sheet-bg" onclick="if(event.target===this){sheet=null;renderSheet();render();}"><div class="sheet">${pSheetHtml()}
+      <button class="btn btn-block" style="margin-top:12px;" onclick="sheet=null;renderSheet();render()">Cerrar</button></div></div>`;
+    return;
+  }
   if(sheet.type === 'jday'){
     el.innerHTML = `<div class="sheet-bg" onclick="if(event.target===this){sheet=null;renderSheet();render();}"><div class="sheet">${jSheetHtml()}
       <button class="btn btn-block" style="margin-top:12px;" onclick="sheet=null;renderSheet();render()">Cerrar</button></div></div>`;
